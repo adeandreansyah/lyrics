@@ -1,6 +1,8 @@
 (() => {
   const { findContainers, extract, parse, textRanges } = globalThis.GlanceLyrics;
   const HIGHLIGHT = 'glance-lyrics';
+  const DOCKED = 'data-glance-docked'; // page.css makes room for the drawer
+  const KEEP_OPEN = 'glance-open';
   const asset = (name) => chrome.runtime.getURL(`assets/${name}.svg`);
 
   let song = null; // { path, title, sections } for the current page
@@ -55,7 +57,7 @@
     icon('menu', 16, 16));
   const card = h('div', { className: 'card', tabIndex: 0, 'aria-live': 'polite' });
 
-  const drawer = h('aside', { className: 'drawer', role: 'dialog', 'aria-label': 'Glance lyric translation' },
+  const drawer = h('aside', { className: 'drawer', 'aria-label': 'Glance lyric translation' },
     icon('glow', 486, 1418, 'glow'),
     h('div', { className: 'header' }, icon('logo', 28, 28), h('img', { src: asset('wordmark'), width: 103, height: 18, alt: 'Glance', className: 'wordmark' }), more),
     h('div', { className: 'controls' }, languageChip, modelChip),
@@ -229,11 +231,39 @@
     }
   }
 
+  const isOpen = () => drawer.classList.contains('open');
+
+  // The drawer is docked: it stays open, also on the next song, until it is closed.
+  function dock(on) {
+    drawer.classList.toggle('open', on);
+    document.documentElement.toggleAttribute(DOCKED, on);
+  }
+
+  function remember(on) {
+    try {
+      if (on) sessionStorage.setItem(KEEP_OPEN, '1');
+      else sessionStorage.removeItem(KEEP_OPEN);
+    } catch {} // storage can be blocked; the drawer then just starts closed
+  }
+
+  function wasOpen() {
+    try {
+      return sessionStorage.getItem(KEEP_OPEN) === '1';
+    } catch {
+      return false;
+    }
+  }
+
   function open() {
-    clearSelection();
-    drawer.classList.add('open');
-    launcher.hidden = true;
+    show();
+    remember(true);
     card.focus({ preventScroll: true });
+  }
+
+  function show() {
+    clearSelection();
+    dock(true);
+    launcher.hidden = true;
     if (!result && !card.childElementCount) {
       renderSong({ loading: true });
       start();
@@ -242,7 +272,8 @@
 
   function close() {
     closePopover();
-    drawer.classList.remove('open');
+    dock(false);
+    remember(false);
     launcher.hidden = !song;
     launcher.focus({ preventScroll: true });
   }
@@ -283,12 +314,18 @@
     pageSignature = signature;
 
     const moved = song && song.path !== location.pathname;
-    const sections = parse(extract(containers));
+    const text = extract(containers);
+    if (moved && text && text === song.text) {
+      // The address changed first; look again once the new lyrics are in.
+      pageSignature = '';
+      return;
+    }
+    const sections = parse(text);
     if (moved || !sections.length) {
       requestId++;
       song = result = null;
       card.replaceChildren();
-      drawer.classList.remove('open');
+      if (!sections.length) dock(false);
       closePopover();
       clearSelection();
     }
@@ -298,7 +335,11 @@
     }
     // Keep line ids stable under a translation that is loading or on screen.
     if (song && card.childElementCount) return;
-    song = buildSong(sections);
+    song = { ...buildSong(sections), text };
+    if (wasOpen()) {
+      show();
+      return;
+    }
     selectLyrics(containers);
     launcher.hidden = false;
   }
@@ -306,7 +347,7 @@
   document.addEventListener('pointerdown', (event) => {
     if (event.composedPath().includes(host)) return;
     clearSelection();
-    if (drawer.classList.contains('open')) close();
+    closePopover();
   }, true);
 
   drawer.addEventListener('pointerdown', (event) => {
@@ -314,7 +355,8 @@
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !drawer.classList.contains('open')) return;
+    // Escape pressed on the page itself belongs to Genius.
+    if (event.key !== 'Escape' || !isOpen() || !event.composedPath().includes(host)) return;
     if (popover) {
       const anchor = popoverAnchor;
       closePopover();
@@ -324,7 +366,7 @@
 
   // Coming back from the settings tab with a key should just work.
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden || !song || !drawer.classList.contains('open')) return;
+    if (document.hidden || !song || !isOpen()) return;
     if (errorCode === 'no-key' || errorCode === 'key') start();
   });
 

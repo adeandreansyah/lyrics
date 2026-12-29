@@ -3,3 +3,13 @@
   background-color: #d5f3b8;
   color: #172b04;
 }
+
+/* The open drawer is docked: the page gives up its width instead of being covered.
+   Narrow windows have no width to give, so there the drawer lies on top. */
+@media (min-width: 1000px) {
+  html { transition: margin-right 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+  html[data-glance-docked] { width: auto !important; margin-right: 486px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { transition: none; }
+}
