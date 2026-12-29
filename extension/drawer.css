@@ -1,8 +1,7 @@
 /* Values come from the Figma frame "Frame 3" (486 x 1418). */
 :host {
   all: initial;
-  --green: #46820b;
-  --ink: #333;
+  --ink: #333; /* --accent, --aura and --glow-* are set from the cover by content.js */
   --muted: #666;
   --paper: #f6f5ec;
   /* Figma "Glass" (blur 4, depth 20, light -45deg at 80%): a bright 1px rim, and a
@@ -24,7 +23,7 @@
 }
 
 button { font: inherit; color: inherit; border: 0; margin: 0; padding: 0; background: none; cursor: pointer; text-align: left; }
-button:focus-visible, .card:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+button:focus-visible, .card:focus-visible { outline: 2px solid var(--accent, #46820b); outline-offset: 2px; }
 .card:focus-visible { outline-offset: -2px; }
 p, h2 { margin: 0; overflow-wrap: break-word; }
 
@@ -43,12 +42,17 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
   background: rgb(255 255 255 / 0.8);
   backdrop-filter: blur(16px);
   box-shadow: var(--rim), 0 8px 24px rgb(23 43 4 / 0.18), 0 1px 3px rgb(23 43 4 / 0.12);
-  color: var(--green);
+  color: var(--accent, #46820b);
   font-weight: 700;
   transition: transform 0.2s ease, background-color 0.2s ease;
 }
 .launcher:hover { background: rgb(255 255 255 / 0.95); transform: translateY(-1px); }
-.launcher img { width: 24px; height: 24px; }
+.launcher .logo { width: 24px; height: 24px; }
+
+/* The Figma logo and wordmark, used as stencils so they can take the accent color. */
+.logo, .wordmark { flex: none; background: var(--accent, #46820b); transition: background-color 0.6s; }
+.logo { width: 28px; height: 28px; mask: url('assets/logo.svg') center / 100% 100% no-repeat; }
+.wordmark { width: 103px; height: 18px; mask: url('assets/wordmark.svg') center / 100% 100% no-repeat; }
 
 /* Drawer */
 .drawer {
@@ -119,8 +123,8 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
   box-shadow: var(--rim), 0 8px 24px rgb(23 43 4 / 0.12);
 }
 .popover button { display: block; width: 100%; padding: 8px 12px; border-radius: 8px; }
-.popover button:hover, .popover button:focus-visible { background: rgb(70 130 11 / 0.08); }
-.popover button[aria-checked='true'] { color: var(--green); font-weight: 700; }
+.popover button:hover, .popover button:focus-visible { background: color-mix(in srgb, var(--accent, #46820b) 8%, transparent); }
+.popover button[aria-checked='true'] { color: var(--accent, #46820b); font-weight: 700; }
 
 .card {
   position: absolute;
@@ -149,7 +153,7 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
   background: linear-gradient(to bottom, rgb(246 245 236 / 0.8), rgb(255 255 255 / 0.8));
 }
 
-.title { font-size: 16px; line-height: 24px; font-weight: 700; color: var(--green); }
+.title { font-size: 16px; line-height: 24px; font-weight: 700; color: var(--accent, #46820b); transition: color 0.6s; }
 
 .sections { display: flex; flex-direction: column; gap: 40px; padding: 0 16px; }
 .section { display: flex; flex-direction: column; gap: 16px; }
@@ -164,7 +168,8 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
 .skeleton {
   height: 18px;
   border-radius: 6px;
-  background: linear-gradient(90deg, rgb(70 130 11 / 0.07) 25%, rgb(70 130 11 / 0.16) 50%, rgb(70 130 11 / 0.07) 75%);
+  --dim: color-mix(in srgb, var(--accent, #46820b) 7%, transparent);
+  background: linear-gradient(90deg, var(--dim) 25%, color-mix(in srgb, var(--accent, #46820b) 16%, transparent) 50%, var(--dim) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
@@ -175,13 +180,44 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
   margin-top: 8px;
   padding: 8px 16px;
   border-radius: 8px;
-  background: var(--green);
+  background: var(--accent, #46820b);
   color: #fff;
   font-weight: 510;
 }
-.action:hover { background: #2e5607; }
+.action:hover { background: color-mix(in srgb, var(--accent, #46820b), #000 30%); }
+
+/* Loading: colors travel around the edge of the drawer while the light breathes.
+   Multiply tints the background but leaves the text as dark as it was. */
+.aura { position: absolute; inset: 0; z-index: 1; pointer-events: none; mix-blend-mode: multiply; opacity: 0; visibility: hidden; transition: opacity 0.7s, visibility 0s 0.7s; }
+.loading .aura { opacity: 1; visibility: visible; transition-delay: 0s; }
+.aura > div {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  --in: #000, rgb(0 0 0 / 0.55) calc(var(--reach) * 0.2), rgb(0 0 0 / 0.2) calc(var(--reach) * 0.5), transparent var(--reach);
+  mask: linear-gradient(to right, var(--in)), linear-gradient(to left, var(--in)), linear-gradient(to bottom, var(--in)), linear-gradient(to top, var(--in));
+}
+.aura > div::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(100vh + 486px); /* covers the drawer at any angle */
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: conic-gradient(var(--aura, hsl(62 92% 60%), hsl(82 92% 60%), hsl(104 92% 60%), hsl(124 92% 60%), hsl(62 92% 60%)));
+  animation: travel 6s linear infinite paused;
+}
+.aura .edge { --in: #000 2px, transparent 4px; }
+.aura .halo { --reach: 28px; opacity: 0.8; }
+.aura .breath { --reach: 110px; animation: breathe 3.2s ease-in-out infinite paused; }
+.loading .aura > div, .loading .aura > div::before { animation-play-state: running; }
+@keyframes travel { to { rotate: 1turn; } }
+@keyframes breathe { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.85; } }
 
 @media (prefers-reduced-motion: reduce) {
+  .aura .breath { opacity: 0.4; }
+  .aura .breath, .aura > div::before { animation: none; }
   .launcher, .drawer { transition: none; }
   .skeleton { animation: none; }
 }

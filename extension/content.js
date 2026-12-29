@@ -60,7 +60,7 @@
   const root = host.attachShadow({ mode: 'closed' });
 
   const launcher = h('button', { className: 'launcher', type: 'button', hidden: true, onclick: open },
-    icon('logo', 24, 24), h('span', { textContent: 'Translate' }));
+    h('span', { className: 'logo small' }), h('span', { textContent: 'Translate' }));
 
   const languageLabel = h('span', { textContent: 'Indonesia' });
   const modelLabel = h('span', { textContent: 'Gemini 3.5 Flash Lite' });
@@ -76,9 +76,11 @@
 
   const drawer = h('aside', { className: 'drawer', 'aria-label': 'Glance lyric translation' },
     buildGlow(),
-    h('div', { className: 'header' }, icon('logo', 28, 28), h('img', { src: asset('wordmark'), width: 103, height: 18, alt: 'Glance', className: 'wordmark' }), more, closeButton),
+    h('div', { className: 'header' }, h('span', { className: 'logo' }), h('span', { className: 'wordmark', role: 'img', 'aria-label': 'Glance' }), more, closeButton),
     h('div', { className: 'controls' }, languageChip, modelChip),
-    card);
+    card,
+    h('div', { className: 'aura', 'aria-hidden': 'true' },
+      h('div', { className: 'breath' }), h('div', { className: 'halo' }), h('div', { className: 'edge' })));
 
   root.append(h('link', { rel: 'stylesheet', href: chrome.runtime.getURL('drawer.css'), onload: () => host.style.removeProperty('display') }), launcher, drawer);
   host.style.display = 'none'; // until the stylesheet is in
@@ -164,6 +166,11 @@
 
   // ---------- card content ----------
 
+  function setLoading(loading) {
+    drawer.classList.toggle('loading', loading);
+    card.setAttribute('aria-busy', String(loading));
+  }
+
   const skeleton = (width) => {
     const bar = h('div', { className: 'skeleton' });
     bar.style.width = width;
@@ -187,7 +194,7 @@
   }
 
   function renderSong({ loading = false } = {}) {
-    card.setAttribute('aria-busy', String(loading));
+    setLoading(loading);
     card.replaceChildren(
       h('section', { className: 'overview' },
         h('h2', { className: 'title', textContent: 'Overview' }),
@@ -202,7 +209,7 @@
   function showError({ code, message }) {
     errorCode = code;
     const needsKey = code === 'no-key' || code === 'key';
-    card.setAttribute('aria-busy', 'false');
+    setLoading(false);
     card.replaceChildren(
       h('section', { className: 'overview' },
         h('h2', { className: 'title', textContent: code === 'no-key' ? 'Connect Gemini' : 'Translation failed' }),
@@ -297,11 +304,47 @@
 
   // ---------- cover color ----------
 
-  const GLOW = ['--glow-left', '--glow-right', '--glow-center', '--glow-opacity'];
-  let glowSource = '';
+  const THEME = ['--glow-left', '--glow-right', '--glow-center', '--glow-opacity', '--accent', '--aura'];
+  const PAPER = [246, 245, 236];
+  let themeSource = '';
 
   const mix = (a, b, amount) => a.map((v, i) => Math.round(v + (b[i] - v) * amount));
   const WHITE = [255, 255, 255];
+
+  function luminance(color) {
+    const [r, g, b] = color.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function contrast(a, b) {
+    const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (high + 0.05) / (low + 0.05);
+  }
+
+  // Keeps the hue of the cover and darkens it until it reads on every given background.
+  function readable(color, backgrounds) {
+    for (let shade = 1; shade > 0; shade -= 0.02) {
+      const candidate = color.map((v) => Math.floor(v * shade));
+      if (backgrounds.every((background) => contrast(candidate, background) >= 4.6)) return candidate;
+    }
+    return [0, 0, 0];
+  }
+
+  function hue([r, g, b]) {
+    const max = Math.max(r, g, b);
+    const range = max - Math.min(r, g, b);
+    if (range < 30) return null; // black, white and grey have no hue worth following
+    const sector = max === r ? ((g - b) / range + 6) % 6 : max === g ? (b - r) / range + 2 : (r - g) / range + 4;
+    return Math.round(sector * 60);
+  }
+
+  // The colors that travel around the edge while loading.
+  function auraColors(color) {
+    const base = hue(color);
+    // Without a hue to follow, use the orange, pink, purple and blue of Siri.
+    const hues = base === null ? [28, 335, 275, 205] : [base - 28, base - 8, base + 14, base + 34];
+    return [...hues, hues[0]].map((h) => `hsl(${(h + 360) % 360} 92% 60%)`).join(', ');
+  }
 
   function solidColors(css) {
     return [...css.matchAll(/rgba?\(([^)]+)\)/g)]
@@ -324,10 +367,10 @@
   function matchCover() {
     const colors = coverColors();
     const source = colors.join('|');
-    if (source === glowSource) return;
-    glowSource = source;
+    if (source === themeSource) return;
+    themeSource = source;
     if (!colors.length) {
-      GLOW.forEach((name) => host.style.removeProperty(name)); // back to Glance green
+      THEME.forEach((name) => host.style.removeProperty(name)); // back to Glance green
       return;
     }
     const main = colors[0];
@@ -337,8 +380,12 @@
     const darkness = 1 - (0.299 * main[0] + 0.587 * main[1] + 0.114 * main[2]) / 255;
     const values = [main, second, mix(main, WHITE, 0.55)].map((c) => `rgb(${c.join(' ')})`);
     // Dark covers need a little more strength to read as black instead of grey.
-    values.push((0.45 + 0.15 * darkness).toFixed(2));
-    GLOW.forEach((name, i) => host.style.setProperty(name, values[i]));
+    const strength = 0.45 + 0.15 * darkness;
+    values.push(strength.toFixed(2));
+    // Section titles sit on the white card, which is darkest where the glow is behind it.
+    const cards = [main, second].map((c) => mix(mix(PAPER, c, strength), WHITE, 0.76));
+    values.push(`rgb(${readable(main, [PAPER, ...cards]).join(' ')})`, auraColors(main));
+    THEME.forEach((name, i) => host.style.setProperty(name, values[i]));
   }
 
   // ---------- page ----------
@@ -388,6 +435,7 @@
     if (moved || !sections.length) {
       requestId++;
       song = result = null;
+      setLoading(false);
       card.replaceChildren();
       if (!sections.length) dock(false);
       closePopover();
