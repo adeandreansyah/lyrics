@@ -1,0 +1,181 @@
+/* Values come from the Figma frame "Frame 3" (486 x 1418). */
+:host {
+  all: initial;
+  --green: #46820b;
+  --ink: #333;
+  --muted: #666;
+  --paper: #f6f5ec;
+  /* Figma "Glass" (blur 4, depth 20, light -45deg at 80%): a bright 1px rim, and a
+     fill refracted slightly darker at the top left than at the bottom right. */
+  --rim: inset 0 0 0 1px rgb(255 255 255 / 0.9);
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+.launcher, .drawer {
+  font-family: 'SF Pro', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+button { font: inherit; color: inherit; border: 0; margin: 0; padding: 0; background: none; cursor: pointer; text-align: left; }
+button:focus-visible, .card:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.card:focus-visible { outline-offset: -2px; }
+p, h2 { margin: 0; overflow-wrap: break-word; }
+
+/* Button on the Genius page */
+.launcher {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 2147483646;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 20px 0 14px;
+  border-radius: 24px;
+  background: rgb(255 255 255 / 0.8);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--rim), 0 8px 24px rgb(23 43 4 / 0.18), 0 1px 3px rgb(23 43 4 / 0.12);
+  color: var(--green);
+  font-weight: 700;
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+.launcher:hover { background: rgb(255 255 255 / 0.95); transform: translateY(-1px); }
+.launcher img { width: 24px; height: 24px; }
+
+/* Drawer */
+.drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 2147483647;
+  width: min(486px, 100vw);
+  background: var(--paper);
+  overflow: hidden;
+  transform: translateX(100%);
+  visibility: hidden;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.35s;
+}
+.drawer.open { transform: none; visibility: visible; transition-delay: 0s; }
+
+/* Anchored to the bottom so the glow shows whatever the window height. */
+.glow { position: absolute; left: 0; bottom: 0; width: 100%; height: 1418px; object-fit: fill; pointer-events: none; }
+
+.header {
+  position: absolute;
+  inset: 24px 24px auto;
+  height: 29px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header .wordmark { margin: 0 auto 0 0.88px; }
+.header img { display: block; flex: none; }
+.more { position: relative; }
+.more::after { content: ''; position: absolute; inset: -12px; }
+
+.controls { position: absolute; inset: 77px 24px auto; display: flex; gap: 8px; }
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  min-width: 0;
+  padding: 8px 8px 8px 12px;
+  border-radius: 8px;
+  background: linear-gradient(to bottom right, rgb(255 255 255 / 0.32), rgb(255 255 255 / 0.5) 45%, rgb(255 255 255 / 0.55) 65%, rgb(255 255 255 / 0.68));
+  backdrop-filter: blur(4px);
+  box-shadow: var(--rim);
+  white-space: nowrap;
+}
+.chip span { overflow: hidden; text-overflow: ellipsis; }
+.chip:hover { background: rgb(255 255 255 / 0.75); }
+.chip img { flex: none; }
+
+.popover {
+  position: absolute;
+  z-index: 2;
+  min-width: 180px;
+  max-width: calc(100% - 48px);
+  max-height: min(360px, calc(100vh - 150px));
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.85);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--rim), 0 8px 24px rgb(23 43 4 / 0.12);
+}
+.popover button { display: block; width: 100%; padding: 8px 12px; border-radius: 8px; }
+.popover button:hover, .popover button:focus-visible { background: rgb(70 130 11 / 0.08); }
+.popover button[aria-checked='true'] { color: var(--green); font-weight: 700; }
+
+.card {
+  position: absolute;
+  inset: 137px 8px 0;
+  padding: 4px 4px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(to right, rgb(255 255 255 / 0.76), rgb(255 255 255 / 0.8) 30%, rgb(255 255 255 / 0.84));
+  backdrop-filter: blur(4px);
+  /* Same rim, open at the bottom where the card runs off the drawer. */
+  box-shadow: inset 1px 1px rgb(255 255 255 / 0.9), inset -1px 1px rgb(255 255 255 / 0.9);
+}
+.card > * { flex: none; }
+
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 16px;
+  background: linear-gradient(to bottom, rgb(246 245 236 / 0.8), rgb(255 255 255 / 0.8));
+}
+
+.title { font-size: 16px; line-height: 24px; font-weight: 700; color: var(--green); }
+
+.sections { display: flex; flex-direction: column; gap: 40px; padding: 0 16px; }
+.section { display: flex; flex-direction: column; gap: 16px; }
+.lines { display: flex; flex-direction: column; gap: 20px; }
+.line { display: flex; flex-direction: column; gap: 12px; }
+.pair { display: flex; flex-direction: column; gap: 6px; }
+.original { font-size: 12px; line-height: 14px; color: var(--muted); }
+.translation { font-size: 14px; line-height: 18px; font-weight: 510; }
+.note { padding: 12px; border-radius: 8px; background: rgb(0 0 0 / 0.01); }
+.note .original { font-style: italic; }
+
+.skeleton {
+  height: 18px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgb(70 130 11 / 0.07) 25%, rgb(70 130 11 / 0.16) 50%, rgb(70 130 11 / 0.07) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: 0 0; } }
+
+.action {
+  align-self: flex-start;
+  margin-top: 8px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: var(--green);
+  color: #fff;
+  font-weight: 510;
+}
+.action:hover { background: #2e5607; }
+
+@media (prefers-reduced-motion: reduce) {
+  .launcher, .drawer { transition: none; }
+  .skeleton { animation: none; }
+}

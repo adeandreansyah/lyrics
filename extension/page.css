@@ -1,0 +1,5 @@
+/* The automatic lyric selection, drawn with the CSS Custom Highlight API. */
+::highlight(glance-lyrics) {
+  background-color: #d5f3b8;
+  color: #172b04;
+}

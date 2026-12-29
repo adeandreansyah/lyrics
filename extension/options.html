@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Glance settings</title>
+    <link rel="icon" href="assets/logo.svg" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="assets/logo.svg" width="28" height="28" alt="" />
+        <img class="wordmark" src="assets/wordmark.svg" width="103" height="18" alt="Glance" />
+      </header>
+      <form class="card">
+        <h1>Gemini API key</h1>
+        <p>
+          Glance uses your own key to translate lyrics. Create one in
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>, then paste it here.
+        </p>
+        <label for="key">API key</label>
+        <input id="key" type="password" autocomplete="off" spellcheck="false" required />
+        <div class="buttons">
+          <button type="submit">Save key</button>
+          <button type="button" id="remove" class="quiet" hidden>Remove key</button>
+        </div>
+        <p id="status" role="status"></p>
+        <p class="small">
+          The key is stored in this Chrome profile and sent only to Google. Lyrics you translate are sent to Gemini.
+          Google bills usage beyond your free quota to your account.
+        </p>
+      </form>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>
