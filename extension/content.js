@@ -74,13 +74,12 @@
     icon('close', 16, 16));
   const card = h('div', { className: 'card', tabIndex: 0, 'aria-live': 'polite' });
 
+  const glow = buildGlow();
   const drawer = h('aside', { className: 'drawer', 'aria-label': 'Glance lyric translation' },
-    buildGlow(),
+    glow,
     h('div', { className: 'header' }, h('span', { className: 'logo' }), h('span', { className: 'wordmark', role: 'img', 'aria-label': 'Glance' }), more, closeButton),
     h('div', { className: 'controls' }, languageChip, modelChip),
-    card,
-    h('div', { className: 'aura', 'aria-hidden': 'true' },
-      h('div', { className: 'breath' }), h('div', { className: 'halo' }), h('div', { className: 'edge' })));
+    card);
 
   root.append(h('link', { rel: 'stylesheet', href: chrome.runtime.getURL('drawer.css'), onload: () => host.style.removeProperty('display') }), launcher, drawer);
   host.style.display = 'none'; // until the stylesheet is in
@@ -166,9 +165,23 @@
 
   // ---------- card content ----------
 
+  let breath = null;
+
+  // While Gemini works, the glow at the bottom rises and sinks like slow breathing.
   function setLoading(loading) {
-    drawer.classList.toggle('loading', loading);
     card.setAttribute('aria-busy', String(loading));
+    if (loading === Boolean(breath) || (loading && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    if (loading) {
+      breath = glow.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(2)' }], {
+        duration: 2400, easing: 'ease-in-out', direction: 'alternate', iterations: Infinity,
+      });
+      return;
+    }
+    // Settle from wherever the breath is instead of jumping back.
+    const from = getComputedStyle(glow).transform;
+    breath.cancel();
+    breath = null;
+    glow.animate([{ transform: from }, { transform: 'scaleY(1)' }], { duration: 1200, easing: 'ease-out' });
   }
 
   const skeleton = (width) => {
@@ -387,8 +400,7 @@
 
   // ---------- cover color ----------
 
-  const THEME = ['--glow-left', '--glow-right', '--glow-center', '--glow-opacity', '--accent', '--aura'];
-  const PAPER = [246, 245, 236];
+  const THEME = ['--glow-left', '--glow-right', '--glow-center', '--glow-opacity', '--accent', '--paper'];
   let themeSource = '';
 
   const mix = (a, b, amount) => a.map((v, i) => Math.round(v + (b[i] - v) * amount));
@@ -421,12 +433,16 @@
     return Math.round(sector * 60);
   }
 
-  // The colors that travel around the edge while loading.
-  function auraColors(color) {
+  // The design pairs its green (hue 90) with a very light, warmer #f6f5ec (hue 54).
+  // Every cover gets a background made the same way, except that red to yellow covers
+  // stop at light orange: a further step would turn the background pink.
+  function paperFor(color) {
     const base = hue(color);
-    // Without a hue to follow, use the orange, pink, purple and blue of Siri.
-    const hues = base === null ? [28, 335, 275, 205] : [base - 28, base - 8, base + 14, base + 34];
-    return [...hues, hues[0]].map((h) => `hsl(${(h + 360) % 360} 92% 60%)`).join(', ');
+    if (base === null) return [244, 244, 244];
+    const h = (base < 70 || base > 335 ? 34 : base - 36) / 60;
+    const [low, high] = [236, 246];
+    const middle = Math.round(low + (high - low) * (1 - Math.abs((h % 2) - 1)));
+    return [[high, middle, low], [middle, high, low], [low, high, middle], [low, middle, high], [middle, low, high], [high, low, middle]][Math.floor(h)];
   }
 
   function solidColors(css) {
@@ -463,11 +479,12 @@
     const darkness = 1 - (0.299 * main[0] + 0.587 * main[1] + 0.114 * main[2]) / 255;
     const values = [main, second, mix(main, WHITE, 0.55)].map((c) => `rgb(${c.join(' ')})`);
     // Dark covers need a little more strength to read as black instead of grey.
+    const paper = paperFor(main);
     const strength = 0.45 + 0.15 * darkness;
     values.push(strength.toFixed(2));
     // Section titles sit on the white card, which is darkest where the glow is behind it.
-    const cards = [main, second].map((c) => mix(mix(PAPER, c, strength), WHITE, 0.76));
-    values.push(`rgb(${readable(main, [PAPER, ...cards]).join(' ')})`, auraColors(main));
+    const cards = [main, second].map((c) => mix(mix(paper, c, strength), WHITE, 0.76));
+    values.push(`rgb(${readable(main, [paper, ...cards]).join(' ')})`, `rgb(${paper.join(' ')})`);
     THEME.forEach((name, i) => host.style.setProperty(name, values[i]));
   }
 
