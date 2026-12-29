@@ -78,7 +78,8 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
 .header .wordmark { margin: 0 auto 0 0.88px; }
 .header img { display: block; flex: none; }
 .more { position: relative; }
-.more::after { content: ''; position: absolute; inset: -12px; }
+.more::after { content: ''; position: absolute; inset: -12px -8px; }
+.more + .more { margin-left: 8px; }
 
 .controls { position: absolute; inset: 77px 24px auto; display: flex; gap: 8px; }
 

@@ -55,11 +55,13 @@
     modelLabel, icon('down', 16, 16));
   const more = h('button', { className: 'more', type: 'button', 'aria-label': 'More options', 'aria-haspopup': 'menu', onclick: openMore },
     icon('menu', 16, 16));
+  const closeButton = h('button', { className: 'more', type: 'button', 'aria-label': 'Close', onclick: close },
+    icon('close', 16, 16));
   const card = h('div', { className: 'card', tabIndex: 0, 'aria-live': 'polite' });
 
   const drawer = h('aside', { className: 'drawer', 'aria-label': 'Glance lyric translation' },
     icon('glow', 486, 1418, 'glow'),
-    h('div', { className: 'header' }, icon('logo', 28, 28), h('img', { src: asset('wordmark'), width: 103, height: 18, alt: 'Glance', className: 'wordmark' }), more),
+    h('div', { className: 'header' }, icon('logo', 28, 28), h('img', { src: asset('wordmark'), width: 103, height: 18, alt: 'Glance', className: 'wordmark' }), more, closeButton),
     h('div', { className: 'controls' }, languageChip, modelChip),
     card);
 
@@ -94,7 +96,7 @@
     const a = anchor.getBoundingClientRect();
     const d = drawer.getBoundingClientRect();
     popover.style.top = `${a.bottom - d.top + 8}px`;
-    if (anchor === more) popover.style.right = '24px';
+    if (anchor === more) popover.style.right = `${d.right - a.right}px`;
     else popover.style.left = `${a.left - d.left}px`;
     drawer.append(popover);
     // Keep a wide menu inside the drawer.
@@ -129,7 +131,6 @@
           ]
         : []),
       { label: 'Settings', run: () => send('openOptions').catch(showError) },
-      { label: 'Close', run: close },
     ]);
   }
 
