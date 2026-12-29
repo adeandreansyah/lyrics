@@ -27,6 +27,21 @@
 
   const icon = (name, width, height, className = '') => h('img', { src: asset(name), width, height, alt: '', className });
 
+  // The Figma layer "green-glow-4-soft-mist", inline so its colors can follow the cover.
+  function buildGlow() {
+    const s = (tag, attributes, ...children) => {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+      node.append(...children);
+      return node;
+    };
+    return s('svg', { class: 'glow', viewBox: '0 0 486 1418', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+      s('g', { class: 'swatches' },
+        s('path', { class: 'center', d: 'M671.496 1148.38H-185.496V1814.11H671.496V1148.38Z' }),
+        s('path', { class: 'left', d: 'M234.962 1281.53H-185.496V1780.82H234.962V1281.53Z' }),
+        s('path', { class: 'right', d: 'M680.153 1281.53H296.794V1780.82H680.153V1281.53Z' })));
+  }
+
   async function send(type, payload = {}) {
     let reply;
     try {
@@ -60,7 +75,7 @@
   const card = h('div', { className: 'card', tabIndex: 0, 'aria-live': 'polite' });
 
   const drawer = h('aside', { className: 'drawer', 'aria-label': 'Glance lyric translation' },
-    icon('glow', 486, 1418, 'glow'),
+    buildGlow(),
     h('div', { className: 'header' }, icon('logo', 28, 28), h('img', { src: asset('wordmark'), width: 103, height: 18, alt: 'Glance', className: 'wordmark' }), more, closeButton),
     h('div', { className: 'controls' }, languageChip, modelChip),
     card);
@@ -164,10 +179,11 @@
         !same && h('p', { className: 'original', textContent: line.text }),
         loading && skeleton(`${Math.min(95, 30 + line.text.length)}%`),
         translated && h('p', { className: 'translation', textContent: translated.translation })),
-      translated?.note && h('div', { className: 'note' },
-        h('div', { className: 'pair' },
-          h('p', { className: 'original', textContent: translated.note.phrase }),
-          h('p', { className: 'translation', textContent: translated.note.meaning }))));
+      ...(translated?.notes ?? []).map((note) =>
+        h('div', { className: 'note' },
+          h('div', { className: 'pair' },
+            h('p', { className: 'original', textContent: note.phrase }),
+            h('p', { className: 'translation', textContent: note.meaning })))));
   }
 
   function renderSong({ loading = false } = {}) {
@@ -279,6 +295,52 @@
     launcher.focus({ preventScroll: true });
   }
 
+  // ---------- cover color ----------
+
+  const GLOW = ['--glow-left', '--glow-right', '--glow-center', '--glow-opacity'];
+  let glowSource = '';
+
+  const mix = (a, b, amount) => a.map((v, i) => Math.round(v + (b[i] - v) * amount));
+  const WHITE = [255, 255, 255];
+
+  function solidColors(css) {
+    return [...css.matchAll(/rgba?\(([^)]+)\)/g)]
+      .map(([, values]) => values.split(/[\s,/]+/).filter(Boolean).map(Number))
+      .filter(([, , , alpha = 1]) => alpha > 0.5)
+      .map((color) => color.slice(0, 3));
+  }
+
+  // Genius paints the song header with the main colors of the cover.
+  function coverColors() {
+    for (let el = document.querySelector('h1'); el && el !== document.body; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      const gradient = style.backgroundImage.includes('gradient') ? solidColors(style.backgroundImage) : [];
+      const colors = gradient.length ? gradient : solidColors(style.backgroundColor);
+      if (colors.some((color) => Math.min(...color) < 245)) return colors;
+    }
+    return [];
+  }
+
+  function matchCover() {
+    const colors = coverColors();
+    const source = colors.join('|');
+    if (source === glowSource) return;
+    glowSource = source;
+    if (!colors.length) {
+      GLOW.forEach((name) => host.style.removeProperty(name)); // back to Glance green
+      return;
+    }
+    const main = colors[0];
+    const last = colors.at(-1);
+    const distance = Math.hypot(...main.map((v, i) => v - last[i]));
+    const second = distance > 40 ? last : mix(main, WHITE, 0.2);
+    const darkness = 1 - (0.299 * main[0] + 0.587 * main[1] + 0.114 * main[2]) / 255;
+    const values = [main, second, mix(main, WHITE, 0.55)].map((c) => `rgb(${c.join(' ')})`);
+    // Dark covers need a little more strength to read as black instead of grey.
+    values.push((0.45 + 0.15 * darkness).toFixed(2));
+    GLOW.forEach((name, i) => host.style.setProperty(name, values[i]));
+  }
+
   // ---------- page ----------
 
   const clearSelection = () => CSS.highlights?.delete(HIGHLIGHT);
@@ -309,6 +371,7 @@
 
   function readPage() {
     if (!host.isConnected) document.documentElement.append(host);
+    matchCover();
     const containers = findContainers();
     const signature = `${location.pathname}|${containers.map((c) => c.textContent.length)}`;
     if (signature === pageSignature) return;
