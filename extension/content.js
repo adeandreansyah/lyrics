@@ -152,6 +152,7 @@
             { label: 'Copy translation', run: copy },
           ]
         : []),
+      ...UNSAVE_ANIMATIONS.map(({ id, label }) => ({ label, checked: id === unsaveAnimation, run: () => tryUnsave(id) })),
       { label: 'Settings', run: () => send('openOptions').catch(showError) },
     ]);
   }
@@ -625,23 +626,56 @@
     layer: root, source: button.closest('.note, .explainer'), target: slangChip, land: showCount,
   });
 
+  // Temporary: all three can be tried from the ••• menu until one is chosen.
+  const UNSAVE_ANIMATIONS = [
+    { id: 'eraser', label: 'Unsave animation A: Eraser' },
+    { id: 'snap', label: 'Unsave animation B: Thanos' },
+    { id: 'glow', label: 'Unsave animation C: Glow back' },
+  ];
+  let unsaveAnimation = UNSAVE_ANIMATIONS.find(({ id }) => id === localStorage.getItem('glance-unsave-animation'))?.id ?? 'eraser';
+
+  async function leaveSlang(button) {
+    const source = button.closest('.note, .explainer');
+    const gone = library.contains(button);
+    await glanceUnsaveAnimation(unsaveAnimation, {
+      layer: root, source, target: slangChip, gone, accent: getComputedStyle(slangChip.firstChild).backgroundColor,
+    });
+    if (gone && !library.hidden) renderLibrary();
+  }
+
+  // Plays it on the first card in view, without removing anything.
+  function tryUnsave(id) {
+    unsaveAnimation = id;
+    localStorage.setItem('glance-unsave-animation', id);
+    const list = library.hidden ? card : library;
+    const buttons = [...list.querySelectorAll('.note .save')];
+    const view = list.getBoundingClientRect();
+    const visible = buttons.find((button) => {
+      const note = button.parentElement.getBoundingClientRect();
+      return note.top >= view.top && note.bottom <= view.bottom;
+    });
+    if (!visible) buttons[0]?.scrollIntoView({ block: 'center' });
+    if (buttons.length) leaveSlang(visible ?? buttons[0]);
+  }
+
   function showCount() {
     slangCount.textContent = slang.length || '';
   }
 
-  function showSlang(list, { count = true } = {}) {
+  function showSlang(list, { count = true, render = true } = {}) {
     slang = list;
     root.querySelectorAll('.save').forEach(markSaved);
     if (count) showCount();
     slangChip.setAttribute('aria-label', `My slang, ${slang.length} saved`);
-    if (!library.hidden) renderLibrary();
+    if (render && !library.hidden) renderLibrary();
   }
 
   function saveButton(item) {
     const button = h('button', { className: 'save', type: 'button', onclick: async () => {
       try {
         if (isSaved(item.phrase)) {
-          showSlang(await send('removeSlang', { phrase: item.phrase }));
+          showSlang(await send('removeSlang', { phrase: item.phrase }), { render: false });
+          leaveSlang(button);
           return;
         }
         const list = await send('addSlang', { item: { ...item, song: song.title, url: location.origin + location.pathname } });

@@ -180,7 +180,8 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
 .fresh { animation: appear 0.35s ease-out; }
 
 /* Bookmark on an explanation */
-.save { flex: none; width: 16px; height: 16px; background: #2d264b; mask: url('assets/bookmark.svg') center no-repeat; opacity: 0.4; transition: opacity 0.15s; }
+/* 32px to click, with a 16px icon in the middle */
+.save { flex: none; width: 32px; height: 32px; margin: -8px; background: #2d264b; mask: url('assets/bookmark.svg') center no-repeat; opacity: 0.4; transition: opacity 0.15s; }
 .save:hover, .save:focus-visible { opacity: 1; }
 .save.saved { opacity: 1; background: var(--accent, #46820b); mask-image: url('assets/bookmark-filled.svg'); }
 .note .save { position: absolute; top: 10px; right: 10px; }

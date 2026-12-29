@@ -20,6 +20,8 @@ globalThis.glanceSaveAnimation = (() => {
     });
   }
 
+  globalThis.glanceMotion = { box, run, curve };
+
   // The card melts into drops of light that glide to the button.
   async function glow({ from, to, copy, add }) {
     const start = { x: from.cx - 17, y: from.cy - 17, w: 34, h: 34, cx: from.cx, cy: from.cy };
