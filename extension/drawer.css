@@ -14,7 +14,7 @@
 
 [hidden] { display: none !important; }
 
-.launcher, .drawer {
+.launcher, .drawer, .explainer {
   font-family: 'SF Pro', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Roboto, sans-serif;
   font-size: 14px;
   line-height: 20px;
@@ -186,6 +186,30 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
 }
 .action:hover { background: color-mix(in srgb, var(--accent, #46820b), #000 30%); }
 
+/* Explanation of a selected passage */
+.card ::selection, .explainer ::selection { background: color-mix(in srgb, var(--accent, #46820b) 22%, transparent); }
+.explainer {
+  position: fixed;
+  z-index: 2147483647;
+  width: min(360px, calc(100vw - 32px));
+  max-height: min(480px, calc(100vh - 32px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 16px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.92);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--rim), 0 12px 32px rgb(0 0 0 / 0.16), 0 1px 4px rgb(0 0 0 / 0.1);
+  animation: appear 0.18s ease-out;
+}
+.explainer-top { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 12px; }
+.explainer-top .original { flex: 1; min-width: 0; font-style: italic; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.explanation { display: flex; flex-direction: column; gap: 16px; }
+.explanation section { display: flex; flex-direction: column; gap: 4px; }
+.explanation .title { font-size: 14px; line-height: 20px; }
+@keyframes appear { from { opacity: 0; transform: translateY(4px); } }
+
 /* Loading: colors travel around the edge of the drawer while the light breathes.
    Multiply tints the background but leaves the text as dark as it was. */
 .aura { position: absolute; inset: 0; z-index: 1; pointer-events: none; mix-blend-mode: multiply; opacity: 0; visibility: hidden; transition: opacity 0.7s, visibility 0s 0.7s; }
@@ -206,18 +230,18 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
   aspect-ratio: 1;
   translate: -50% -50%;
   background: conic-gradient(var(--aura, hsl(62 92% 60%), hsl(82 92% 60%), hsl(104 92% 60%), hsl(124 92% 60%), hsl(62 92% 60%)));
-  animation: travel 6s linear infinite paused;
+  animation: travel 9s linear infinite paused;
 }
-.aura .edge { --in: #000 2px, transparent 4px; }
-.aura .halo { --reach: 28px; opacity: 0.8; }
-.aura .breath { --reach: 110px; animation: breathe 3.2s ease-in-out infinite paused; }
+.aura .edge { --in: #000 1.5px, transparent 3.5px; opacity: 0.8; }
+.aura .halo { --reach: 26px; opacity: 0.6; }
+.aura .breath { --reach: 90px; animation: breathe 4s ease-in-out infinite paused; }
 .loading .aura > div, .loading .aura > div::before { animation-play-state: running; }
 @keyframes travel { to { rotate: 1turn; } }
-@keyframes breathe { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.85; } }
+@keyframes breathe { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.6; } }
 
 @media (prefers-reduced-motion: reduce) {
   .aura .breath { opacity: 0.4; }
   .aura .breath, .aura > div::before { animation: none; }
   .launcher, .drawer { transition: none; }
-  .skeleton { animation: none; }
+  .skeleton, .explainer { animation: none; }
 }

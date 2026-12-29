@@ -1,5 +1,5 @@
 import { DEFAULT_LANGUAGE, DEFAULT_MODEL, FALLBACK_MODELS, LANGUAGES } from './config.js';
-import { GlanceError, listModels, translate } from './gemini.js';
+import { GlanceError, explain, listModels, translate } from './gemini.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -32,6 +32,20 @@ async function cacheKey(parts) {
   return 't:' + [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+async function cached(parts, fresh, run) {
+  const key = await getKey();
+  if (!key) throw new GlanceError('no-key', 'Add your Gemini API key to start translating.');
+  const id = await cacheKey(parts);
+  if (!fresh) {
+    const hit = (await chrome.storage.session.get(id))[id];
+    if (hit) return hit;
+  }
+  const result = await run(key);
+  // A full cache only means the next visit asks Gemini again.
+  await chrome.storage.session.set({ [id]: result }).catch(() => {});
+  return result;
+}
+
 const handlers = {
   async settings() {
     const { language = DEFAULT_LANGUAGE, model = DEFAULT_MODEL } = await chrome.storage.local.get(['language', 'model']);
@@ -48,17 +62,13 @@ const handlers = {
   },
 
   async translate({ model, language, song, sections, fresh }) {
-    const key = await getKey();
-    if (!key) throw new GlanceError('no-key', 'Add your Gemini API key to start translating.');
-    const id = await cacheKey([model, language, song, sections]);
-    if (!fresh) {
-      const hit = (await chrome.storage.session.get(id))[id];
-      if (hit) return hit;
-    }
-    const result = await translate({ key, model, languageId: language, song, sections });
-    // A full cache only means the next visit translates again.
-    await chrome.storage.session.set({ [id]: result }).catch(() => {});
-    return result;
+    return cached([model, language, song, sections], fresh, (key) =>
+      translate({ key, model, languageId: language, song, sections }));
+  },
+
+  async explain({ model, song, sections, passage }) {
+    return cached(['explain', model, song, sections, passage], false, (key) =>
+      explain({ key, model, song, sections, passage }));
   },
 
   async openOptions() {

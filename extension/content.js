@@ -226,6 +226,7 @@
 
   async function translate({ fresh = false } = {}) {
     const id = ++requestId;
+    closeExplainer();
     result = null;
     errorCode = null;
     renderSong({ loading: true });
@@ -296,10 +297,92 @@
 
   function close() {
     closePopover();
+    closeExplainer();
     dock(false);
     remember(false);
     launcher.hidden = !song;
     launcher.focus({ preventScroll: true });
+  }
+
+  // ---------- explaining a selected passage ----------
+
+  const MAX_PASSAGE = 600;
+  let explainer = null; // { box, range, passage }
+  let selecting = false; // the pointer went down on lyrics, not on a control
+
+  function closeExplainer() {
+    explainer?.box.remove();
+    explainer = null;
+  }
+
+  // The selected lyrics, in the drawer or on the Genius page.
+  function selectedPassage() {
+    const inDrawer = root.getSelection?.();
+    const onPage = document.getSelection();
+    for (const [selection, areas] of [[inDrawer, [card]], [onPage, findContainers()]]) {
+      if (!selection?.rangeCount || selection.isCollapsed) continue;
+      const range = selection.getRangeAt(0);
+      if (!areas.some((area) => range.intersectsNode(area))) continue;
+      const passage = selection.toString().replace(/\s*\n\s*/g, '\n').trim();
+      if (/\p{L}{2}/u.test(passage)) return { range: range.cloneRange(), passage };
+    }
+    return null;
+  }
+
+  // Next to the selection, below it when there is room, and always inside the window.
+  function placeExplainer() {
+    if (!explainer) return;
+    const { box, range } = explainer;
+    const anchor = range.getBoundingClientRect();
+    const { width, height } = box.getBoundingClientRect();
+    const fit = (value, size, limit) => Math.max(16, Math.min(value, limit - size - 16));
+    const below = anchor.bottom + 8;
+    const top = below + height + 16 <= innerHeight || anchor.top < height + 24 ? below : anchor.top - height - 8;
+    box.style.left = `${fit(anchor.left, width, innerWidth)}px`;
+    box.style.top = `${fit(top, height, innerHeight)}px`;
+  }
+
+  function explainSelection() {
+    if (!isOpen() || !song || !settings) return;
+    const found = selectedPassage();
+    if (!found || found.passage === explainer?.passage) return;
+    closeExplainer();
+    const body = h('div', { className: 'explanation', 'aria-live': 'polite' });
+    const box = h('div', { className: 'explainer', role: 'dialog', 'aria-label': 'Explanation' },
+      h('div', { className: 'explainer-top' },
+        h('p', { className: 'original', textContent: found.passage }),
+        h('button', { className: 'more', type: 'button', 'aria-label': 'Close explanation', onclick: closeExplainer },
+          icon('close', 16, 16))),
+      body);
+    explainer = { box, ...found };
+    root.append(box);
+    if (found.passage.length > MAX_PASSAGE) {
+      body.append(h('p', { textContent: 'That is a lot at once. Select a few lines to get an explanation.' }));
+      placeExplainer();
+    } else loadExplanation(explainer, body);
+  }
+
+  async function loadExplanation(current, body) {
+    const part = (title, ...content) =>
+      h('section', {}, h('h2', { className: 'title', textContent: title }), ...content);
+    const bars = () => [skeleton('100%'), skeleton('94%'), skeleton('55%')];
+    body.replaceChildren(part('Bahasa Indonesia', ...bars()), part('English', ...bars()));
+    placeExplainer();
+    try {
+      const { indonesian, english } = await send('explain', {
+        model: settings.model, song: song.title, sections: song.unique, passage: current.passage,
+      });
+      body.replaceChildren(
+        part('Bahasa Indonesia', h('p', { lang: 'id', textContent: indonesian })),
+        part('English', h('p', { lang: 'en', textContent: english })));
+    } catch (error) {
+      body.replaceChildren(
+        h('p', { textContent: error.message ?? 'Something went wrong. Try again.' }),
+        error.code !== 'reload' && h('button', {
+          className: 'action', type: 'button', textContent: 'Try again', onclick: () => loadExplanation(current, body),
+        }) || '');
+    }
+    if (current === explainer) placeExplainer();
   }
 
   // ---------- cover color ----------
@@ -435,6 +518,7 @@
     if (moved || !sections.length) {
       requestId++;
       song = result = null;
+      closeExplainer();
       setLoading(false);
       card.replaceChildren();
       if (!sections.length) dock(false);
@@ -457,16 +541,40 @@
   }
 
   document.addEventListener('pointerdown', (event) => {
-    if (event.composedPath().includes(host)) return;
+    if (event.composedPath().includes(host)) return; // handled inside the root below
+    selecting = true;
     clearSelection();
     closePopover();
+    closeExplainer();
   }, true);
+
+  root.addEventListener('pointerdown', (event) => {
+    selecting = card.contains(event.target) && !event.target.closest('button');
+    if (!explainer?.box.contains(event.target)) closeExplainer();
+  });
+
+  // Wait a moment: a plain click only drops the old selection after pointerup,
+  // and a double click may still grow into a triple one.
+  let selectionTimer = 0;
+  document.addEventListener('pointerup', () => {
+    clearTimeout(selectionTimer);
+    if (selecting) selectionTimer = setTimeout(explainSelection, 350);
+    selecting = false;
+  }, true);
+
+  addEventListener('scroll', placeExplainer, { capture: true, passive: true });
+  card.addEventListener('scroll', placeExplainer, { passive: true });
+  addEventListener('resize', placeExplainer);
 
   drawer.addEventListener('pointerdown', (event) => {
     if (popover && !popover.contains(event.target) && !popoverAnchor.contains(event.target)) closePopover();
   });
 
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && explainer) {
+      closeExplainer();
+      return;
+    }
     // Escape pressed on the page itself belongs to Genius.
     if (event.key !== 'Escape' || !isOpen() || !event.composedPath().includes(host)) return;
     if (popover) {
