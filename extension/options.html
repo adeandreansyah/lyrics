@@ -21,14 +21,23 @@
         </p>
         <label for="key">API key</label>
         <input id="key" type="password" autocomplete="off" spellcheck="false" required />
+        <div class="consent">
+          <strong>What Glance sends to Google</strong>
+          <p>
+            To translate or explain a song, Glance sends its title, its lyrics, the passage you select and any Genius
+            annotation for it to Google's Gemini API, together with your key. On Gemini's free plan, Google may use this
+            to improve its products, and people may review it.
+          </p>
+          <p>Nothing is sent to the makers of Glance. <a href="https://github.com/adeandreansyah/lyrics/blob/claude/keen-clarke-l4v105/PRIVACY.md" target="_blank" rel="noreferrer">Privacy policy</a></p>
+          <label class="agree"><input id="agree" type="checkbox" required /> I agree, and I am 18 or older</label>
+        </div>
         <div class="buttons">
           <button type="submit">Save key</button>
           <button type="button" id="remove" class="quiet" hidden>Remove key</button>
         </div>
         <p id="status" role="status"></p>
         <p class="small">
-          The key is stored in this Chrome profile and sent only to Google. Lyrics you translate are sent to Gemini.
-          Google bills usage beyond your free quota to your account.
+          The key is stored in this Chrome profile and sent only to Google. Google bills usage beyond your free quota to your account.
         </p>
       </form>
       <section class="card songs">
@@ -37,6 +46,7 @@
         <div class="buttons"><button type="button" id="clear" class="quiet">Clear saved songs</button></div>
         <p class="small">Songs you translated open instantly and use no Gemini quota. They are kept in this Chrome profile only. Clearing them does not touch My slang.</p>
       </section>
+      <p class="small footer">Glance is an independent project. It is not affiliated with or endorsed by Genius or Google.</p>
     </main>
     <script type="module" src="options.js"></script>
   </body>

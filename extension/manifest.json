@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Glance",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Natural, easy-to-understand lyric translations on Genius, powered by Gemini.",
   "minimum_chrome_version": "117",
   "icons": {
