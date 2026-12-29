@@ -86,7 +86,7 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
 }
 .header .wordmark { margin: 0 auto 0 0.88px; }
 .header img { display: block; flex: none; }
-.more { position: relative; }
+.more { position: relative; display: flex; }
 .more::after { content: ''; position: absolute; inset: -12px -8px; }
 .more + .more { margin-left: 8px; }
 
@@ -108,6 +108,11 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
 .chip span { overflow: hidden; text-overflow: ellipsis; }
 .chip:hover { background: rgb(255 255 255 / 0.75); }
 .chip img { flex: none; }
+.chip.slang { flex: none; margin-left: auto; padding: 8px 10px; gap: 6px; }
+.chip.slang.on { background: rgb(255 255 255 / 0.9); }
+.bookmark { flex: none; width: 16px; height: 16px; background: var(--accent, #46820b); mask: url('assets/bookmark-filled.svg') center no-repeat; transition: background-color 0.6s; }
+.count { font-weight: 510; font-variant-numeric: tabular-nums; }
+.count:empty { display: none; }
 
 .popover {
   position: absolute;
@@ -162,8 +167,9 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
 .pair { display: flex; flex-direction: column; gap: 6px; }
 .original { font-size: 12px; line-height: 14px; color: var(--muted); }
 .translation { font-size: 14px; line-height: 18px; font-weight: 510; }
-.note { padding: 12px; border-radius: 8px; background: rgb(0 0 0 / 0.01); }
-.note { position: relative; }
+.note { position: relative; padding: 12px; border-radius: 4px; background: rgb(0 0 0 / 0.01); box-shadow: 0 0 0 1px rgb(26 26 26 / 0.065); }
+/* Half a pixel exists only on sharp screens; there it gets twice the strength to look the same. */
+@media (min-resolution: 1.5dppx) { .note { box-shadow: 0 0 0 0.5px rgb(26 26 26 / 0.13); } }
 .note .original { font-style: italic; padding-right: 24px; }
 
 /* The line under the pointer, and its partner on Genius */
@@ -180,8 +186,9 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
 .note .save { position: absolute; top: 10px; right: 10px; }
 
 .library-top { display: flex; align-items: center; gap: 8px; }
+.total { margin-left: auto; color: var(--muted); }
 .entries { gap: 12px; }
-.context { font-size: 12px; line-height: 16px; color: var(--muted); }
+.entries .source { margin-top: 10px; }
 .source { font-size: 12px; line-height: 16px; color: var(--muted); }
 a.source { color: var(--accent, #46820b); text-decoration: none; }
 a.source:hover { text-decoration: underline; }

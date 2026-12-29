@@ -69,6 +69,9 @@
     languageLabel, icon('down', 16, 16));
   const modelChip = h('button', { className: 'chip', type: 'button', 'aria-label': 'Gemini model', 'aria-haspopup': 'menu', onclick: () => pick('model') },
     modelLabel, icon('down', 16, 16));
+  const slangCount = h('span', { className: 'count' });
+  const slangChip = h('button', { className: 'chip slang', type: 'button', title: 'My slang', onclick: () => (library.hidden ? openLibrary() : closeLibrary()) },
+    h('span', { className: 'bookmark' }), slangCount);
   const more = h('button', { className: 'more', type: 'button', 'aria-label': 'More options', 'aria-haspopup': 'menu', onclick: openMore },
     icon('menu', 16, 16));
   const closeButton = h('button', { className: 'more', type: 'button', 'aria-label': 'Close', onclick: close },
@@ -80,7 +83,7 @@
   const drawer = h('aside', { className: 'drawer', 'aria-label': 'Glance lyric translation' },
     glow,
     h('div', { className: 'header' }, h('span', { className: 'logo' }), h('span', { className: 'wordmark', role: 'img', 'aria-label': 'Glance' }), more, closeButton),
-    h('div', { className: 'controls' }, languageChip, modelChip),
+    h('div', { className: 'controls' }, languageChip, modelChip, slangChip),
     card,
     library);
 
@@ -149,7 +152,6 @@
             { label: 'Copy translation', run: copy },
           ]
         : []),
-      { label: 'My slang', run: openLibrary },
       { label: 'Settings', run: () => send('openOptions').catch(showError) },
     ]);
   }
@@ -622,6 +624,8 @@
   function showSlang(list) {
     slang = list;
     root.querySelectorAll('.save').forEach(markSaved);
+    slangCount.textContent = slang.length || '';
+    slangChip.setAttribute('aria-label', `My slang, ${slang.length} saved`);
     if (!library.hidden) renderLibrary();
   }
 
@@ -646,16 +650,14 @@
         h('div', { className: 'library-top' },
           h('button', { className: 'more', type: 'button', 'aria-label': 'Back to the lyrics', onclick: closeLibrary },
             icon('back', 16, 16)),
-          h('h2', { className: 'title', textContent: 'My slang' })),
-        h('p', { textContent: slang.length
-          ? `${slang.length} saved ${slang.length === 1 ? 'expression' : 'expressions'}`
-          : 'Nothing here yet. Save an expression with the bookmark next to its explanation.' })),
+          h('h2', { className: 'title', textContent: 'My slang' }),
+          slang.length > 0 && h('p', { className: 'total', textContent: `${slang.length} saved ${slang.length === 1 ? 'expression' : 'expressions'}` })),
+        !slang.length && h('p', { textContent: 'Nothing here yet. Save an expression with the bookmark next to its explanation.' })),
       h('div', { className: 'sections entries' }, ...slang.map((item) =>
         h('div', { className: 'note' },
           h('div', { className: 'pair' },
             h('p', { className: 'original', textContent: item.phrase }),
             h('p', { className: 'translation', textContent: item.meaning }),
-            item.line && h('p', { className: 'context', textContent: `“${item.line}”` }),
             h('a', { className: 'source', href: item.url, textContent: item.song })),
           saveButton(item)))));
   }
@@ -664,6 +666,7 @@
     closeExplainer();
     linkRow(null);
     library.hidden = false;
+    slangChip.classList.add('on');
     card.hidden = true;
     renderLibrary();
     library.scrollTop = 0;
@@ -673,6 +676,7 @@
 
   function closeLibrary() {
     library.hidden = true;
+    slangChip.classList.remove('on');
     card.hidden = false;
     card.focus({ preventScroll: true });
   }
