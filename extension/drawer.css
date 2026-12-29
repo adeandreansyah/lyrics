@@ -242,3 +242,13 @@ a.source:hover { text-decoration: underline; }
   .launcher, .drawer { transition: none; }
   .skeleton, .explainer, .fresh { animation: none; }
 }
+
+/* A saved expression on its way to My slang */
+.flying { position: fixed; z-index: 2147483647; margin: 0; pointer-events: none; }
+.flying-card { background: #fcfcf9; overflow: hidden; animation: none; }
+.drop { border-radius: 50%; background: radial-gradient(circle, #fff 0, var(--glow-right, #c3e838) 35%, var(--glow-left, #90e041) 65%, transparent 72%); filter: drop-shadow(0 0 10px var(--glow-left, #90e041)); }
+.lit { animation: lit 0.7s ease-out; }
+@keyframes lit {
+  from { box-shadow: var(--rim), 0 0 0 0 var(--glow-left, #90e041); }
+  to { box-shadow: var(--rim), 0 0 22px 14px transparent; }
+}

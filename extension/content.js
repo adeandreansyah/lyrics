@@ -152,6 +152,7 @@
             { label: 'Copy translation', run: copy },
           ]
         : []),
+      ...SAVE_ANIMATIONS.map(({ id, label }) => ({ label, checked: id === saveAnimation, run: () => tryAnimation(id) })),
       { label: 'Settings', run: () => send('openOptions').catch(showError) },
     ]);
   }
@@ -621,10 +622,41 @@
     button.setAttribute('aria-label', button.title);
   }
 
-  function showSlang(list) {
+  // Temporary: all three can be tried from the ••• menu until one is chosen.
+  const SAVE_ANIMATIONS = [
+    { id: 'fly', label: 'Save animation A: Fly in' },
+    { id: 'fold', label: 'Save animation B: Fold up' },
+    { id: 'glow', label: 'Save animation C: Glow drop' },
+  ];
+  let saveAnimation = SAVE_ANIMATIONS.find(({ id }) => id === localStorage.getItem('glance-save-animation'))?.id ?? 'fly';
+
+  const flyToSlang = (button) => glanceSaveAnimation(saveAnimation, {
+    layer: root, source: button.closest('.note, .explainer'), button, target: slangChip, land: showCount,
+  });
+
+  // Plays it on the first explanation in view, without saving anything.
+  function tryAnimation(id) {
+    saveAnimation = id;
+    localStorage.setItem('glance-save-animation', id);
+    if (!library.hidden) closeLibrary();
+    const buttons = [...card.querySelectorAll('.note .save')];
+    const view = card.getBoundingClientRect();
+    const visible = buttons.find((button) => {
+      const note = button.parentElement.getBoundingClientRect();
+      return note.top >= view.top && note.bottom <= view.bottom;
+    });
+    if (!visible) buttons[0]?.scrollIntoView({ block: 'center' });
+    if (buttons.length) flyToSlang(visible ?? buttons[0]);
+  }
+
+  function showCount() {
+    slangCount.textContent = slang.length || '';
+  }
+
+  function showSlang(list, { count = true } = {}) {
     slang = list;
     root.querySelectorAll('.save').forEach(markSaved);
-    slangCount.textContent = slang.length || '';
+    if (count) showCount();
     slangChip.setAttribute('aria-label', `My slang, ${slang.length} saved`);
     if (!library.hidden) renderLibrary();
   }
@@ -632,9 +664,13 @@
   function saveButton(item) {
     const button = h('button', { className: 'save', type: 'button', onclick: async () => {
       try {
-        showSlang(isSaved(item.phrase)
-          ? await send('removeSlang', { phrase: item.phrase })
-          : await send('addSlang', { item: { ...item, song: song.title, url: location.origin + location.pathname } }));
+        if (isSaved(item.phrase)) {
+          showSlang(await send('removeSlang', { phrase: item.phrase }));
+          return;
+        }
+        const list = await send('addSlang', { item: { ...item, song: song.title, url: location.origin + location.pathname } });
+        showSlang(list, { count: false }); // the number goes up when the card lands
+        flyToSlang(button);
       } catch (error) {
         button.title = error.message;
       }
