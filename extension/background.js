@@ -1,5 +1,6 @@
 import { DEFAULT_LANGUAGE, DEFAULT_MODEL, FALLBACK_MODELS, LANGUAGES } from './config.js';
 import { GlanceError, explain, listModels, translate } from './gemini.js';
+import { addSlang, readAnswer, readSlang, removeSlang, saveAnswer } from './store.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -26,24 +27,18 @@ async function getModels() {
   }
 }
 
-async function cacheKey(parts) {
-  const bytes = new TextEncoder().encode(JSON.stringify(parts));
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return 't:' + [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-async function cached(parts, fresh, run) {
+async function requireKey() {
   const key = await getKey();
   if (!key) throw new GlanceError('no-key', 'Add your Gemini API key to start translating.');
-  const id = await cacheKey(parts);
-  if (!fresh) {
-    const hit = (await chrome.storage.session.get(id))[id];
-    if (hit) return hit;
-  }
-  const result = await run(key);
-  // A full cache only means the next visit asks Gemini again.
-  await chrome.storage.session.set({ [id]: result }).catch(() => {});
-  return result;
+  return key;
+}
+
+function toReply(error) {
+  if (!(error instanceof GlanceError)) console.error(error);
+  return {
+    code: error.code ?? 'unknown',
+    message: error instanceof GlanceError ? error.message : 'Something went wrong. Try again.',
+  };
 }
 
 const handlers = {
@@ -61,15 +56,18 @@ const handlers = {
     await chrome.storage.local.set({ ...(language && { language }), ...(model && { model }) });
   },
 
-  async translate({ model, language, song, sections, fresh }) {
-    return cached([model, language, song, sections], fresh, (key) =>
-      translate({ key, model, languageId: language, song, sections }));
+  async explain({ model, song, sections, passage, annotations }) {
+    const parts = ['explain', model, song, sections, passage, annotations];
+    const saved = await readAnswer(parts);
+    if (saved) return saved;
+    const result = await explain({ key: await requireKey(), model, song, sections, passage, annotations });
+    await saveAnswer(parts, 'explanation', result);
+    return result;
   },
 
-  async explain({ model, song, sections, passage }) {
-    return cached(['explain', model, song, sections, passage], false, (key) =>
-      explain({ key, model, song, sections, passage }));
-  },
+  slang: readSlang,
+  addSlang: ({ item }) => addSlang(item),
+  removeSlang: ({ phrase }) => removeSlang(phrase),
 
   async openOptions() {
     await chrome.runtime.openOptionsPage();
@@ -82,14 +80,42 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   storageLocked
     .then(() => handler(message))
     .then((data) => sendResponse({ data }))
-    .catch((error) => {
-      if (!(error instanceof GlanceError)) console.error(error);
-      sendResponse({
-        error: {
-          code: error.code ?? 'unknown',
-          message: error instanceof GlanceError ? error.message : 'Something went wrong. Try again.',
+    .catch((error) => sendResponse({ error: toReply(error) }));
+  return true;
+});
+
+// Translations use a port, so lines can be shown as they arrive. Closing the port
+// (another song, another language) stops Gemini.
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'translate') return;
+  const stop = new AbortController();
+  port.onDisconnect.addListener(() => stop.abort());
+  const post = (message) => {
+    if (!stop.signal.aborted) port.postMessage(message);
+  };
+
+  port.onMessage.addListener(async ({ model, language, song, sections, fresh }) => {
+    try {
+      await storageLocked;
+      const parts = ['song', model, language, song, sections];
+      const saved = fresh ? null : await readAnswer(parts);
+      if (saved) {
+        post({ done: saved });
+        return;
+      }
+      let last = 0;
+      const result = await translate({
+        key: await requireKey(), model, languageId: language, song, sections, signal: stop.signal,
+        onPartial(partial) {
+          if (Date.now() - last < 120) return;
+          last = Date.now();
+          post({ partial });
         },
       });
-    });
-  return true;
+      await saveAnswer(parts, 'song', result);
+      post({ done: result });
+    } catch (error) {
+      if (!stop.signal.aborted) post({ error: toReply(error) });
+    }
+  });
 });

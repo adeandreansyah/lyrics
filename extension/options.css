@@ -11,6 +11,8 @@ body {
 main { max-width: 486px; margin: 0 auto; }
 header { display: flex; align-items: center; gap: 8px; margin: 0 0 24px 16px; }
 .card { display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 20px; background: rgb(255 255 255 / 0.8); }
+.songs { margin-top: 16px; }
+.songs .buttons { margin-left: -16px; }
 h1 { margin: 0; font-size: 16px; line-height: 24px; color: #46820b; }
 p { margin: 0; }
 a { color: #46820b; }

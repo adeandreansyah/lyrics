@@ -1,15 +1,16 @@
 (() => {
-  const { findContainers, extract, parse, textRanges } = globalThis.GlanceLyrics;
+  const { findContainers, readLines, parse, textRanges } = globalThis.GlanceLyrics;
   const HIGHLIGHT = 'glance-lyrics';
+  const LINKED = 'glance-line';
   const DOCKED = 'data-glance-docked'; // page.css makes room for the drawer
   const KEEP_OPEN = 'glance-open';
   const asset = (name) => chrome.runtime.getURL(`assets/${name}.svg`);
 
-  let song = null; // { path, title, sections } for the current page
+  let song = null; // { path, title, sections, unique, rows, text } for the current page
   let settings = null;
   let result = null;
   let errorCode = null;
-  let requestId = 0;
+  let port = null; // open while a translation is on its way
   let pageSignature = '';
 
   // ---------- helpers ----------
@@ -72,14 +73,16 @@
     icon('menu', 16, 16));
   const closeButton = h('button', { className: 'more', type: 'button', 'aria-label': 'Close', onclick: close },
     icon('close', 16, 16));
-  const card = h('div', { className: 'card', tabIndex: 0, 'aria-live': 'polite' });
+  const card = h('div', { className: 'card', tabIndex: 0 });
+  const library = h('div', { className: 'card library', tabIndex: 0, hidden: true });
 
   const glow = buildGlow();
   const drawer = h('aside', { className: 'drawer', 'aria-label': 'Glance lyric translation' },
     glow,
     h('div', { className: 'header' }, h('span', { className: 'logo' }), h('span', { className: 'wordmark', role: 'img', 'aria-label': 'Glance' }), more, closeButton),
     h('div', { className: 'controls' }, languageChip, modelChip),
-    card);
+    card,
+    library);
 
   root.append(h('link', { rel: 'stylesheet', href: chrome.runtime.getURL('drawer.css'), onload: () => host.style.removeProperty('display') }), launcher, drawer);
   host.style.display = 'none'; // until the stylesheet is in
@@ -146,13 +149,14 @@
             { label: 'Copy translation', run: copy },
           ]
         : []),
+      { label: 'My slang', run: openLibrary },
       { label: 'Settings', run: () => send('openOptions').catch(showError) },
     ]);
   }
 
   function copy() {
     const text = song.sections
-      .map((s) => [s.title, ...s.lines.map((l) => result.lines[l.id]?.translation ?? l.text)].filter(Boolean).join('\n'))
+      .map((s) => [s.title, ...s.rows.map((row) => result.lines[row.id]?.translation ?? row.text)].filter(Boolean).join('\n'))
       .join('\n\n');
     navigator.clipboard.writeText(text).catch(() => {});
   }
@@ -190,39 +194,68 @@
     return bar;
   };
 
-  function renderLine(line, loading) {
-    const translated = result?.lines[line.id];
-    // Lines Gemini left as they are (ad-libs, names) are shown once.
-    const same = translated && translated.translation.trim().toLowerCase() === line.text.toLowerCase();
-    return h('div', { className: 'line' },
-      h('div', { className: 'pair' },
-        !same && h('p', { className: 'original', textContent: line.text }),
-        loading && skeleton(`${Math.min(95, 30 + line.text.length)}%`),
-        translated && h('p', { className: 'translation', textContent: translated.translation })),
-      ...(translated?.notes ?? []).map((note) =>
-        h('div', { className: 'note' },
-          h('div', { className: 'pair' },
-            h('p', { className: 'original', textContent: note.phrase }),
-            h('p', { className: 'translation', textContent: note.meaning })))));
-  }
-
-  function renderSong({ loading = false } = {}) {
-    setLoading(loading);
+  // Shows the song: with its translation, or with placeholders that fill() replaces.
+  function renderSong(data = null) {
+    setLoading(!data);
+    linkRow(null);
+    rowOf = new WeakMap();
+    for (const row of song.rows) {
+      row.filled = false;
+      row.notes = 0;
+      row.original = h('p', { className: 'original', textContent: row.text });
+      row.bar = skeleton(`${Math.min(95, 30 + row.text.length)}%`);
+      row.el = h('div', { className: 'line' }, h('div', { className: 'pair' }, row.original, row.bar));
+      rowOf.set(row.el, row);
+    }
     card.replaceChildren(
       h('section', { className: 'overview' },
         h('h2', { className: 'title', textContent: 'Overview' }),
-        ...(loading ? [skeleton('100%'), skeleton('92%'), skeleton('60%')] : [h('p', { textContent: result.overview })])),
+        skeleton('100%'), skeleton('92%'), skeleton('60%')),
       h('div', { className: 'sections' },
         ...song.sections.map((section) =>
           h('section', { className: 'section' },
             section.title && h('h2', { className: 'title', textContent: section.title }),
-            h('div', { className: 'lines' }, ...section.lines.map((line) => renderLine(line, loading)))))));
+            h('div', { className: 'lines' }, ...section.rows.map((row) => row.el))))));
+    card.scrollTop = 0;
+    if (data) fill(data, true);
+  }
+
+  // Puts in what has arrived. Finished lines are left alone, so a selection or an
+  // open explanation is not disturbed while the rest is still coming.
+  function fill(data, complete = false) {
+    const fresh = complete ? '' : ' fresh';
+    const overview = card.querySelector('.overview');
+    if (data.overview && overview.querySelector('.skeleton')) {
+      overview.querySelectorAll('.skeleton').forEach((bar) => bar.remove());
+      overview.append(h('p', { className: fresh, textContent: data.overview }));
+    }
+    for (const row of song.rows) {
+      const line = data.lines[row.id];
+      if (line && !row.filled) {
+        row.filled = true;
+        row.bar.replaceWith(h('p', { className: `translation${fresh}`, textContent: line.translation }));
+        // Lines Gemini left as they are (ad-libs, names) are shown once.
+        if (line.translation.trim().toLowerCase() === row.text.toLowerCase()) row.original.remove();
+      } else if (!line && complete) row.bar.remove();
+      if (!line) continue;
+      row.el.append(...line.notes.slice(row.notes).map((note) => renderNote(note, row, line, fresh)));
+      row.notes = line.notes.length;
+    }
+  }
+
+  function renderNote({ phrase, meaning }, row, line, fresh) {
+    return h('div', { className: `note${fresh}` },
+      h('div', { className: 'pair' },
+        h('p', { className: 'original', textContent: phrase }),
+        h('p', { className: 'translation', textContent: meaning })),
+      saveButton({ phrase, meaning, line: row.text, translation: line.translation }));
   }
 
   function showError({ code, message }) {
     errorCode = code;
     const needsKey = code === 'no-key' || code === 'key';
     setLoading(false);
+    linkRow(null);
     card.replaceChildren(
       h('section', { className: 'overview' },
         h('h2', { className: 'title', textContent: code === 'no-key' ? 'Connect Gemini' : 'Translation failed' }),
@@ -237,38 +270,77 @@
 
   // ---------- translating ----------
 
-  async function translate({ fresh = false } = {}) {
-    const id = ++requestId;
+  function stopTranslating() {
+    port?.disconnect();
+    port = null;
+  }
+
+  function translate({ fresh = false } = {}) {
+    stopTranslating();
     closeExplainer();
     result = null;
     errorCode = null;
-    renderSong({ loading: true });
-    card.scrollTop = 0;
+
+    let current;
     try {
-      const { model, language } = settings;
-      const reply = await send('translate', {
-        model, language, fresh, song: song.title, sections: song.unique,
-      });
-      if (id !== requestId) return;
-      result = reply;
-      renderSong();
-    } catch (error) {
-      if (id === requestId) showError(error);
+      current = port = chrome.runtime.connect({ name: 'translate' });
+    } catch {
+      showError({ code: 'reload', message: 'Glance was updated. Reload this page to keep using it.' });
+      return;
     }
+    // Saved songs answer at once; only show placeholders when there is something to wait for.
+    let shown = false;
+    const showPlaceholders = () => {
+      if (!shown && port === current) renderSong();
+      shown = true;
+    };
+    const timer = setTimeout(showPlaceholders, 150);
+    const finish = () => {
+      clearTimeout(timer);
+      stopTranslating();
+    };
+
+    current.onMessage.addListener(({ partial, done, error }) => {
+      if (port !== current) return;
+      if (partial) {
+        showPlaceholders();
+        fill(partial);
+      } else if (done) {
+        finish();
+        result = done;
+        if (shown) {
+          fill(done, true);
+          setLoading(false);
+        } else renderSong(done);
+      } else {
+        finish();
+        showError(error);
+      }
+    });
+    current.onDisconnect.addListener(() => {
+      if (port !== current) return;
+      finish();
+      showError({ code: 'unknown', message: 'The translation was interrupted. Try again.' });
+    });
+    const { model, language } = settings;
+    current.postMessage({ model, language, fresh, song: song.title, sections: song.unique });
   }
 
   async function start() {
     const path = song.path;
     try {
-      settings = await send('settings');
+      const [loaded, slang] = await Promise.all([send('settings'), send('slang')]);
+      settings = loaded;
+      showSlang(slang);
       if (song?.path !== path) return;
       showSettings();
-      await translate();
+      translate();
     } catch (error) {
       showError(error);
     }
   }
 
+  const inUse = () => Boolean(result || port || card.childElementCount);
   const isOpen = () => drawer.classList.contains('open');
 
   // The drawer is docked: it stays open, also on the next song, until it is closed.
@@ -302,15 +374,13 @@
     clearSelection();
     dock(true);
     launcher.hidden = true;
-    if (!result && !card.childElementCount) {
-      renderSong({ loading: true });
-      start();
-    }
+    if (!inUse()) start();
   }
 
   function close() {
     closePopover();
     closeExplainer();
+    linkRow(null);
     dock(false);
     remember(false);
     launcher.hidden = !song;
@@ -337,7 +407,7 @@
       const range = selection.getRangeAt(0);
       if (!areas.some((area) => range.intersectsNode(area))) continue;
       const passage = selection.toString().replace(/\s*\n\s*/g, '\n').trim();
-      if (/\p{L}{2}/u.test(passage)) return { range: range.cloneRange(), passage };
+      if (/\p{L}{2}/u.test(passage)) return { range: range.cloneRange(), passage, inDrawer: selection === inDrawer };
     }
     return null;
   }
@@ -364,6 +434,7 @@
     const box = h('div', { className: 'explainer', role: 'dialog', 'aria-label': 'Explanation' },
       h('div', { className: 'explainer-top' },
         h('p', { className: 'original', textContent: found.passage }),
+        h('span', { className: 'slot' }),
         h('button', { className: 'more', type: 'button', 'aria-label': 'Close explanation', onclick: closeExplainer },
           icon('close', 16, 16))),
       body);
@@ -382,12 +453,21 @@
     body.replaceChildren(part('Bahasa Indonesia', ...bars()), part('English', ...bars()));
     placeExplainer();
     try {
-      const { indonesian, english } = await send('explain', {
+      const annotations = await readAnnotations(current);
+      const { indonesian, english, fromAnnotation } = await send('explain', {
         model: settings.model, song: song.title, sections: song.unique, passage: current.passage,
+        annotations: annotations.map(({ fragment, text, verified }) => ({ fragment, text, verified })),
       });
+      const source = annotations.find((a) => a.verified) ?? annotations[0];
       body.replaceChildren(
         part('Bahasa Indonesia', h('p', { lang: 'id', textContent: indonesian })),
-        part('English', h('p', { lang: 'en', textContent: english })));
+        part('English', h('p', { lang: 'en', textContent: english })),
+        fromAnnotation
+          ? h('a', { className: 'source', href: source.url, target: '_blank', rel: 'noreferrer',
+              textContent: source.verified ? 'Based on the artist’s note on Genius' : 'Based on a Genius annotation' })
+          : h('p', { className: 'source', textContent: 'Explained by Gemini' }));
+      current.box.querySelector('.slot').replaceChildren(
+        saveButton({ phrase: current.passage.replace(/\n/g, ' / '), meaning: indonesian, line: '', translation: '' }));
     } catch (error) {
       body.replaceChildren(
         h('p', { textContent: error.message ?? 'Something went wrong. Try again.' }),
@@ -398,10 +478,209 @@
     if (current === explainer) placeExplainer();
   }
 
+  // ---------- Genius annotations ----------
+
+  const annotationCache = new Map(); // referent id -> promise
+
+  // Genius links every annotated passage to /<id>/<artist and song>/<passage>.
+  function annotationLinks({ range, inDrawer }) {
+    const ranges = inDrawer
+      ? song.rows.filter((row) => row.el && range.intersectsNode(row.el)).map(pageRange).filter(Boolean)
+      : [range];
+    const links = new Map();
+    for (const link of findContainers().flatMap((c) => [...c.querySelectorAll('a[href]')])) {
+      const id = link.origin === location.origin && link.pathname.match(/^\/(\d+)(\/|$)/)?.[1];
+      if (id && ranges.some((r) => r.intersectsNode(link))) {
+        links.set(id, { id, url: link.href, fragment: link.textContent.replace(/\s+/g, ' ').trim() });
+      }
+    }
+    return [...links.values()].slice(0, 3);
+  }
+
+  function annotatedLink(target) {
+    const link = target.closest?.('a[href]');
+    return link && findContainers().some((container) => container.contains(link)) ? link : null;
+  }
+
+  async function fetchAnnotation(id) {
+    const reply = await fetch(`/api/referents/${id}?text_format=plain`, { signal: AbortSignal.timeout(6000) });
+    if (!reply.ok) throw new Error(`Genius answered ${reply.status}`);
+    const { response } = await reply.json();
+    const [annotation] = response?.referent?.annotations ?? [];
+    const text = annotation?.body?.plain?.trim() ?? '';
+    // Some passages are only marked as a question, without an answer yet.
+    return text.length < 20 ? null : { text: text.slice(0, 4000), verified: Boolean(annotation.verified) };
+  }
+
+  // Without an annotation, or when Genius does not answer, Gemini explains on its own.
+  async function readAnnotations(selection) {
+    const found = await Promise.all(annotationLinks(selection).map(async (link) => {
+      if (!annotationCache.has(link.id)) annotationCache.set(link.id, fetchAnnotation(link.id));
+      try {
+        const annotation = await annotationCache.get(link.id);
+        return annotation && { ...link, ...annotation };
+      } catch {
+        annotationCache.delete(link.id);
+        return null;
+      }
+    }));
+    return found.filter(Boolean);
+  }
+
+  // ---------- matching lines ----------
+
+  let rowOf = new WeakMap(); // line element in the drawer -> row
+  let linked = null;
+  let revealTimer = 0;
+  const lineStyle = new CSSStyleSheet();
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, lineStyle];
+
+  // Genius may redraw the lyrics, which leaves the old ranges empty.
+  function pageRange(row) {
+    if (row.range.collapsed || !row.range.startContainer.isConnected) refreshRanges();
+    return row.range.collapsed ? null : row.range;
+  }
+
+  function refreshRanges() {
+    const lines = parse(readLines(findContainers())).flatMap((section) => section.lines);
+    if (lines.length !== song.rows.length || lines.some(({ text }, i) => text !== song.rows[i].text)) return;
+    lines.forEach(({ range }, i) => { song.rows[i].range = range; });
+  }
+
+  // Marks the same line on Genius and in the drawer, and brings the other one into view.
+  function linkRow(row, from) {
+    if (row === linked) return;
+    clearTimeout(revealTimer);
+    linked?.el?.classList.remove('linked');
+    CSS.highlights?.delete(LINKED);
+    linked = row;
+    if (!row) return;
+    row.el.classList.add('linked');
+    const range = pageRange(row);
+    if (range && CSS.highlights) CSS.highlights.set(LINKED, new Highlight(range));
+    // A short stop, so passing over lines does not set things moving.
+    revealTimer = setTimeout(() => (from === 'page' ? revealInDrawer(row) : range && revealOnPage(range)), 180);
+  }
+
+  const behavior = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
+  function revealInDrawer(row) {
+    const line = row.el.getBoundingClientRect();
+    const view = card.getBoundingClientRect();
+    if (line.top >= view.top + 24 && line.bottom <= view.bottom - 24) return;
+    card.scrollBy({ top: line.top + line.height / 2 - (view.top + view.height / 2), behavior: behavior() });
+  }
+
+  function revealOnPage(range) {
+    const line = range.getBoundingClientRect();
+    // Genius keeps its bar at the top and its player at the bottom.
+    if (line.top >= 80 && line.bottom <= innerHeight - 100) return;
+    window.scrollBy({ top: line.top + line.height / 2 - innerHeight / 2, behavior: behavior() });
+  }
+
+  function rowAt(x, y) {
+    const spot = document.caretRangeFromPoint(x, y);
+    if (!spot) return null;
+    return song.rows.find((row) => {
+      const range = pageRange(row);
+      return range?.isPointInRange(spot.startContainer, spot.startOffset);
+    }) ?? null;
+  }
+
+  // Not while text is being selected or explained: things should stay where they are.
+  const canLink = (event) => isOpen() && song && library.hidden && !event.buttons && !explainer && card.querySelector('.line');
+
+  card.addEventListener('pointermove', (event) => {
+    if (canLink(event)) linkRow(rowOf.get(event.target.closest('.line')) ?? linked, 'drawer');
+  });
+  card.addEventListener('pointerleave', () => linkRow(null));
+
+  let moveFrame = 0;
+  document.addEventListener('pointermove', (event) => {
+    if (event.composedPath().includes(host) || !canLink(event)) return;
+    cancelAnimationFrame(moveFrame);
+    moveFrame = requestAnimationFrame(() => {
+      if (!song || !card.querySelector('.line')) return;
+      const onLyrics = findContainers().some((container) => container.contains(event.target));
+      linkRow(onLyrics ? rowAt(event.clientX, event.clientY) : null, 'page');
+    });
+  }, { capture: true, passive: true });
+
+  // ---------- slang collection ----------
+
+  let slang = [];
+  const isSaved = (phrase) => slang.some((item) => item.phrase.toLowerCase() === phrase.toLowerCase());
+
+  function markSaved(button) {
+    const saved = isSaved(button.dataset.phrase);
+    button.classList.toggle('saved', saved);
+    button.setAttribute('aria-pressed', String(saved));
+    button.title = saved ? 'Remove from My slang' : 'Save to My slang';
+    button.setAttribute('aria-label', button.title);
+  }
+
+  function showSlang(list) {
+    slang = list;
+    root.querySelectorAll('.save').forEach(markSaved);
+    if (!library.hidden) renderLibrary();
+  }
+
+  function saveButton(item) {
+    const button = h('button', { className: 'save', type: 'button', onclick: async () => {
+      try {
+        showSlang(isSaved(item.phrase)
+          ? await send('removeSlang', { phrase: item.phrase })
+          : await send('addSlang', { item: { ...item, song: song.title, url: location.origin + location.pathname } }));
+      } catch (error) {
+        button.title = error.message;
+      }
+    } });
+    button.dataset.phrase = item.phrase;
+    markSaved(button);
+    return button;
+  }
+
+  function renderLibrary() {
+    library.replaceChildren(
+      h('section', { className: 'overview' },
+        h('div', { className: 'library-top' },
+          h('button', { className: 'more', type: 'button', 'aria-label': 'Back to the lyrics', onclick: closeLibrary },
+            icon('back', 16, 16)),
+          h('h2', { className: 'title', textContent: 'My slang' })),
+        h('p', { textContent: slang.length
+          ? `${slang.length} saved ${slang.length === 1 ? 'expression' : 'expressions'}`
+          : 'Nothing here yet. Save an expression with the bookmark next to its explanation.' })),
+      h('div', { className: 'sections entries' }, ...slang.map((item) =>
+        h('div', { className: 'note' },
+          h('div', { className: 'pair' },
+            h('p', { className: 'original', textContent: item.phrase }),
+            h('p', { className: 'translation', textContent: item.meaning }),
+            item.line && h('p', { className: 'context', textContent: `“${item.line}”` }),
+            h('a', { className: 'source', href: item.url, textContent: item.song })),
+          saveButton(item)))));
+  }
+
+  function openLibrary() {
+    closeExplainer();
+    linkRow(null);
+    library.hidden = false;
+    card.hidden = true;
+    renderLibrary();
+    library.scrollTop = 0;
+    library.focus({ preventScroll: true });
+    send('slang').then(showSlang).catch(() => {}); // another tab may have saved something
+  }
+
+  function closeLibrary() {
+    library.hidden = true;
+    card.hidden = false;
+    card.focus({ preventScroll: true });
+  }
+
   // ---------- cover color ----------
 
   const THEME = ['--glow-left', '--glow-right', '--glow-center', '--glow-opacity', '--accent', '--paper'];
-  let themeSource = '';
+  let themeSource = null;
 
   const mix = (a, b, amount) => a.map((v, i) => Math.round(v + (b[i] - v) * amount));
   const WHITE = [255, 255, 255];
@@ -470,12 +749,14 @@
     themeSource = source;
     if (!colors.length) {
       THEME.forEach((name) => host.style.removeProperty(name)); // back to Glance green
+      lineStyle.replaceSync(`::highlight(${LINKED}) { background-color: #d5f3b8; color: #172b04; }`);
       return;
     }
     const main = colors[0];
     const last = colors.at(-1);
     const distance = Math.hypot(...main.map((v, i) => v - last[i]));
     const second = distance > 40 ? last : mix(main, WHITE, 0.2);
+    lineStyle.replaceSync(`::highlight(${LINKED}) { background-color: rgb(${mix(main, WHITE, 0.72).join(' ')}); color: #1a1a1a; }`);
     const darkness = 1 - (0.299 * main[0] + 0.587 * main[1] + 0.114 * main[2]) / 255;
     const values = [main, second, mix(main, WHITE, 0.55)].map((c) => `rgb(${c.join(' ')})`);
     // Dark covers need a little more strength to read as black instead of grey.
@@ -501,17 +782,17 @@
   function buildSong(sections) {
     const seen = new Map();
     let next = 1;
-    const all = sections.map((section) => {
-      const key = section.lines.join('\n');
-      if (!seen.has(key)) {
-        seen.set(key, { header: section.header, lines: section.lines.map((text) => ({ id: next++, text })) });
-      }
-      return { title: section.title, lines: seen.get(key).lines };
+    const all = sections.map(({ header, title, lines }) => {
+      const key = lines.map((line) => line.text).join('\n');
+      if (!seen.has(key)) seen.set(key, { header, lines: lines.map(({ text }) => ({ id: next++, text })) });
+      const known = seen.get(key).lines;
+      return { title, rows: lines.map(({ text, range }, i) => ({ id: known[i].id, text, range })) };
     });
     return {
       path: location.pathname,
       title: document.title.replace(/\s*(Lyrics)?\s*\|\s*Genius.*$/i, ''),
       sections: all,
+      rows: all.flatMap((section) => section.rows),
       unique: [...seen.values()],
     };
   }
@@ -525,15 +806,17 @@
     pageSignature = signature;
 
     const moved = song && song.path !== location.pathname;
-    const text = extract(containers);
+    const lines = readLines(containers);
+    const text = lines.map((line) => line.text).join('\n');
     if (moved && text && text === song.text) {
       // The address changed first; look again once the new lyrics are in.
       pageSignature = '';
       return;
     }
-    const sections = parse(text);
+    const sections = parse(lines);
     if (moved || !sections.length) {
-      requestId++;
+      stopTranslating();
+      linkRow(null);
       song = result = null;
       closeExplainer();
       setLoading(false);
@@ -547,7 +830,10 @@
       return;
     }
     // Keep line ids stable under a translation that is loading or on screen.
-    if (song && card.childElementCount) return;
+    if (song && inUse()) {
+      refreshRanges();
+      return;
+    }
     song = { ...buildSong(sections), text };
     if (wasOpen()) {
       show();
@@ -560,9 +846,35 @@
   document.addEventListener('pointerdown', (event) => {
     if (event.composedPath().includes(host)) return; // handled inside the root below
     selecting = true;
+    pauseLink(event);
     clearSelection();
     closePopover();
     closeExplainer();
+  }, true);
+
+  // Annotated lyrics are links, and Chrome never starts a selection on a link. So it
+  // is not a link while the button is down, and one again before the click arrives.
+  let resumeLink = () => {};
+  function pauseLink(event) {
+    resumeLink();
+    const plain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    const link = isOpen() && plain && annotatedLink(event.target);
+    if (!link) return;
+    const href = link.getAttribute('href');
+    link.removeAttribute('href');
+    resumeLink = () => {
+      link.setAttribute('href', href);
+      resumeLink = () => {};
+    };
+  }
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => resumeLink(), true);
+  addEventListener('blur', () => resumeLink());
+
+  // Letting go of a selection inside a link would also open that link.
+  document.addEventListener('click', (event) => {
+    if (!isOpen() || !annotatedLink(event.target) || document.getSelection().isCollapsed) return;
+    event.preventDefault();
+    event.stopPropagation();
   }, true);
 
   root.addEventListener('pointerdown', (event) => {
@@ -598,7 +910,8 @@
       const anchor = popoverAnchor;
       closePopover();
       anchor.focus();
-    } else close();
+    } else if (!library.hidden) closeLibrary();
+    else close();
   });
 
   // Coming back from the settings tab with a key should just work.

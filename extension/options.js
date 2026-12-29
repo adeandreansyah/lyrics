@@ -1,4 +1,5 @@
 import { listModels } from './gemini.js';
+import { clearAnswers, countSongs } from './store.js';
 
 const form = document.querySelector('form');
 const input = document.querySelector('#key');
@@ -41,3 +42,18 @@ remove.addEventListener('click', async () => {
 });
 
 showSaved(Boolean((await chrome.storage.local.get('apiKey')).apiKey));
+
+const clear = document.querySelector('#clear');
+
+async function showSongs() {
+  const count = await countSongs();
+  document.querySelector('#songs').textContent = count === 1 ? '1 song saved.' : `${count} songs saved.`;
+  clear.disabled = count === 0;
+}
+
+clear.addEventListener('click', async () => {
+  await clearAnswers();
+  await showSongs();
+});
+
+await showSongs();

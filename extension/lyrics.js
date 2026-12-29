@@ -13,35 +13,58 @@ globalThis.GlanceLyrics = (() => {
     return found.filter((el) => !found.some((other) => other !== el && other.contains(el)));
   }
 
-  function toText(node) {
-    if (node.nodeType === Node.TEXT_NODE) return node.data.replace(/\s+/g, ' ');
-    if (node.nodeType !== Node.ELEMENT_NODE || node.matches(SKIP)) return '';
-    if (node.tagName === 'BR') return '\n';
-    const inner = [...node.childNodes].map(toText).join('');
-    return BLOCK.has(node.tagName) ? `\n${inner}\n` : inner;
-  }
+  // Every line of lyrics with the range it covers on the page.
+  function readLines(containers) {
+    const lines = [];
+    let text = '';
+    let first = null;
+    let last = null;
 
-  function extract(containers) {
-    return containers
-      .map(toText)
-      .join('\n')
-      .split('\n')
-      .map((line) => line.replace(/\s+/g, ' ').trim())
-      .join('\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
+    function endLine() {
+      const clean = text.replace(/\s+/g, ' ').trim();
+      if (clean) {
+        const range = document.createRange();
+        range.setStart(...first);
+        range.setEnd(...last);
+        lines.push({ text: clean, range });
+      }
+      text = '';
+      first = last = null;
+    }
+
+    function walk(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        text += node.data;
+        if (node.data.trim()) {
+          first ??= [node, node.data.length - node.data.trimStart().length];
+          last = [node, node.data.trimEnd().length];
+        }
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE || node.matches(SKIP)) return;
+      const breaks = node.tagName === 'BR' || BLOCK.has(node.tagName);
+      if (breaks) endLine();
+      node.childNodes.forEach(walk);
+      if (breaks) endLine();
+    }
+
+    for (const container of containers) {
+      walk(container);
+      endLine();
+    }
+    return lines;
   }
 
   // "[Verse 1: Kendrick Lamar]" -> title "Verse 1", header "Verse 1: Kendrick Lamar"
-  function parse(text) {
+  function parse(lines) {
     const sections = [];
     let current = null;
-    for (const line of text.split('\n')) {
-      const header = line.match(/^\[(.+)\]$/);
+    for (const line of lines) {
+      const header = line.text.match(/^\[(.+)\]$/);
       if (header) {
         current = { header: header[1].trim(), title: header[1].split(':')[0].trim(), lines: [] };
         sections.push(current);
-      } else if (line) {
+      } else {
         if (!current) {
           current = { header: '', title: '', lines: [] };
           sections.push(current);
@@ -67,5 +90,5 @@ globalThis.GlanceLyrics = (() => {
     return ranges;
   }
 
-  return { findContainers, extract, parse, textRanges };
+  return { findContainers, readLines, parse, textRanges };
 })();

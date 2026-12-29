@@ -163,7 +163,28 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
 .original { font-size: 12px; line-height: 14px; color: var(--muted); }
 .translation { font-size: 14px; line-height: 18px; font-weight: 510; }
 .note { padding: 12px; border-radius: 8px; background: rgb(0 0 0 / 0.01); }
-.note .original { font-style: italic; }
+.note { position: relative; }
+.note .original { font-style: italic; padding-right: 24px; }
+
+/* The line under the pointer, and its partner on Genius */
+.line { position: relative; isolation: isolate; }
+.line::before { content: ''; position: absolute; inset: -8px -10px; z-index: -1; border-radius: 10px; background: color-mix(in srgb, var(--accent, #46820b) 9%, transparent); opacity: 0; transition: opacity 0.15s; }
+.line.linked::before { opacity: 1; }
+
+.fresh { animation: appear 0.35s ease-out; }
+
+/* Bookmark on an explanation */
+.save { flex: none; width: 16px; height: 16px; background: #2d264b; mask: url('assets/bookmark.svg') center no-repeat; opacity: 0.4; transition: opacity 0.15s; }
+.save:hover, .save:focus-visible { opacity: 1; }
+.save.saved { opacity: 1; background: var(--accent, #46820b); mask-image: url('assets/bookmark-filled.svg'); }
+.note .save { position: absolute; top: 10px; right: 10px; }
+
+.library-top { display: flex; align-items: center; gap: 8px; }
+.entries { gap: 12px; }
+.context { font-size: 12px; line-height: 16px; color: var(--muted); }
+.source { font-size: 12px; line-height: 16px; color: var(--muted); }
+a.source { color: var(--accent, #46820b); text-decoration: none; }
+a.source:hover { text-decoration: underline; }
 
 .skeleton {
   height: 18px;
@@ -212,5 +233,5 @@ p, h2 { margin: 0; overflow-wrap: break-word; }
 
 @media (prefers-reduced-motion: reduce) {
   .launcher, .drawer { transition: none; }
-  .skeleton, .explainer { animation: none; }
+  .skeleton, .explainer, .fresh { animation: none; }
 }
