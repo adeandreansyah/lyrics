@@ -152,7 +152,6 @@
             { label: 'Copy translation', run: copy },
           ]
         : []),
-      ...SAVE_ANIMATIONS.map(({ id, label }) => ({ label, checked: id === saveAnimation, run: () => tryAnimation(id) })),
       { label: 'Settings', run: () => send('openOptions').catch(showError) },
     ]);
   }
@@ -622,32 +621,9 @@
     button.setAttribute('aria-label', button.title);
   }
 
-  // Temporary: all three can be tried from the ••• menu until one is chosen.
-  const SAVE_ANIMATIONS = [
-    { id: 'fly', label: 'Save animation A: Fly in' },
-    { id: 'fold', label: 'Save animation B: Fold up' },
-    { id: 'glow', label: 'Save animation C: Glow drop' },
-  ];
-  let saveAnimation = SAVE_ANIMATIONS.find(({ id }) => id === localStorage.getItem('glance-save-animation'))?.id ?? 'fly';
-
-  const flyToSlang = (button) => glanceSaveAnimation(saveAnimation, {
-    layer: root, source: button.closest('.note, .explainer'), button, target: slangChip, land: showCount,
+  const flyToSlang = (button) => glanceSaveAnimation({
+    layer: root, source: button.closest('.note, .explainer'), target: slangChip, land: showCount,
   });
-
-  // Plays it on the first explanation in view, without saving anything.
-  function tryAnimation(id) {
-    saveAnimation = id;
-    localStorage.setItem('glance-save-animation', id);
-    if (!library.hidden) closeLibrary();
-    const buttons = [...card.querySelectorAll('.note .save')];
-    const view = card.getBoundingClientRect();
-    const visible = buttons.find((button) => {
-      const note = button.parentElement.getBoundingClientRect();
-      return note.top >= view.top && note.bottom <= view.bottom;
-    });
-    if (!visible) buttons[0]?.scrollIntoView({ block: 'center' });
-    if (buttons.length) flyToSlang(visible ?? buttons[0]);
-  }
 
   function showCount() {
     slangCount.textContent = slang.length || '';
