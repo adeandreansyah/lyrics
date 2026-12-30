@@ -22,3 +22,10 @@ shot slang -demo slang -cover black
 shot settings -demo settings
 shot access -demo access
 shot key -demo key -cover blue
+
+# Small copies in the log, for reviewers who cannot download the full pictures.
+for file in shots/*.png; do
+  sips -s format jpeg -s formatOptions 70 --resampleWidth 603 "$file" --out /tmp/small.jpg >/dev/null
+  echo "SHOT $(basename "$file" .png)"
+  base64 -i /tmp/small.jpg | fold -w 4000 | sed 's/^/B64 /'
+done
