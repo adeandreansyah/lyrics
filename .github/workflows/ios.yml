@@ -9,8 +9,8 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
-    timeout-minutes: 25
+    runs-on: macos-26-intel
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Build and test
