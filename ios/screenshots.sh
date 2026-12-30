@@ -12,7 +12,7 @@ shot() { # name, launch arguments
   local name=$1; shift
   xcrun simctl terminate "$DEVICE" $APP 2>/dev/null || true
   xcrun simctl launch "$DEVICE" $APP "$@" >/dev/null
-  sleep 4
+  sleep 12 # hosted Macs draw slowly
   xcrun simctl io "$DEVICE" screenshot --type=png "shots/$name.png" 2>/dev/null
 }
 shot song -demo song

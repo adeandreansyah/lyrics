@@ -77,7 +77,7 @@ enum LyricsParser {
     /// Reads plain lyrics and LRC ("[01:02.30] text"). Empty lines and "[Chorus]" start a new section.
     static func sections(from text: String) -> [LyricSection] {
         var lines: [LyricLine] = []
-        for raw in text.components(separatedBy: .newlines) {
+        for raw in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines) {
             var rest = Substring(raw.trimmingCharacters(in: .whitespaces))
             var times: [TimeInterval] = []
             while let match = rest.prefixMatch(of: /\[(\d+):(\d+(?:[.:]\d+)?)\]\s*/) {

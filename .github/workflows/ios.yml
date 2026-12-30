@@ -22,6 +22,7 @@ jobs:
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           xcodebuild test -project Glance.xcodeproj -scheme Glance -destination "id=$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning:|Test Case|Executed|\*\* " | sort -u
       - name: Take screenshots
+        if: ${{ !cancelled() }}
         run: bash ios/screenshots.sh "$DEVICE"
       - uses: actions/upload-artifact@v4
         if: always()
