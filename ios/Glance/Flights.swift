@@ -82,7 +82,7 @@ private struct FlightView: View {
                 let size = 1.25 - CGFloat(i) * 0.2
                 Drop(theme: model.theme, size: 34)
                     .scaleEffect(isBorn ? 1 : 0.01)
-                    .opacity(isBorn && !(isSaving && progress[i] == 1) ? (1 - Double(i) * 0.22) * opacity : 0)
+                    .opacity(isBorn ? (1 - Double(i) * 0.22) * opacity : 0)
                     .modifier(AlongCurve(progress: progress[i], from: CGPoint(x: flight.from.midX, y: flight.from.midY), to: end, bend: 90,
                                          scale: { t in isSaving ? size * (1 - 0.55 * t) : size * (0.45 + 0.55 * t) }))
             }
@@ -103,6 +103,7 @@ private struct FlightView: View {
         }
         try? await Task.sleep(for: .milliseconds(560))
         if isSaving { model.landed() }
+        try? await Task.sleep(for: .milliseconds(100)) // the last drops are still arriving
         withAnimation(.easeOut(duration: 0.2)) { opacity = 0 }
         try? await Task.sleep(for: .milliseconds(260))
         finish()

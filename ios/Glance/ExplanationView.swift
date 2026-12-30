@@ -73,7 +73,7 @@ struct ExplanationView: View {
             }
         }
         .padding(18)
-        .background(.white.opacity(0.95), in: .rect(cornerRadius: 18))
+        .background(.white, in: .rect(cornerRadius: 18))
         .shadow(color: .black.opacity(0.16), radius: 24, y: 10)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
     }

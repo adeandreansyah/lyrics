@@ -65,9 +65,13 @@ enum Demo {
         case "key": model.showDemo(error: .noKey)
         case "explain":
             model.explain([song.rows[1]])
-            model.showDemo(answer: Explanation(
+            let answer = Explanation(
                 indonesian: "Pesannya sudah dibaca, tapi dia sengaja nggak membalas. Janji mau menelepon ternyata cuma omongan, dan itu yang bikin si penyanyi merasa diabaikan.",
-                english: "The message was opened but never answered. The promised call was only words, and that silence is what makes the singer feel ignored."))
+                english: "The message was opened but never answered. The promised call was only words, and that silence is what makes the singer feel ignored.")
+            Task {
+                try? await Task.sleep(for: .seconds(3)) // like a real answer
+                model.showDemo(answer: answer)
+            }
         default: break
         }
     }

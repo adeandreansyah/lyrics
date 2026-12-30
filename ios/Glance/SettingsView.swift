@@ -57,7 +57,7 @@ struct SettingsView: View {
             .background(model.theme.accent.color.opacity(0.07), in: .rect(cornerRadius: 12))
             HStack(spacing: 16) {
                 ActionButton(title: isChecking ? "Checking…" : "Save key") { save() }
-                    .disabled(!canSave).opacity(canSave ? 1 : 0.6)
+                    .disabled(!canSave)
                 if model.hasKey {
                     Button("Remove key") {
                         model.removeKey()

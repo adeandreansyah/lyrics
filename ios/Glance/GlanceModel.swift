@@ -231,18 +231,15 @@ final class GlanceModel {
     func explain(_ rows: [Row]) {
         guard let song else { return }
         explainTask?.cancel()
-        let request = Explained(rows: rows)
-        withAnimation(.spring(duration: 0.35)) { explained = request }
-        if isDemo { return }
+        var request = Explained(rows: rows)
         let parts = [model.id, promptText(song), request.passage]
-        if let saved: Explanation = store.read(.explanation, parts) {
-            explained?.answer = saved
-            return
+        let key = Keychain.read()
+        if !isDemo {
+            request.answer = store.read(.explanation, parts)
+            if request.answer == nil, key == nil { request.error = .noKey }
         }
-        guard let key = Keychain.read() else {
-            explained?.error = .noKey
-            return
-        }
+        withAnimation(.spring(duration: 0.35)) { explained = request }
+        guard !isDemo, request.answer == nil, let key else { return }
         explainTask = Task {
             do {
                 let answer = try await Gemini(key: key).explain(request.passage, song: song.track.name, song.unique, model: model.id)
@@ -340,7 +337,7 @@ final class GlanceModel {
         screen = .song
     }
 
-    func showDemo(answer: Explanation) { explained?.answer = answer }
+    func showDemo(answer: Explanation) { withAnimation { explained?.answer = answer } }
     func showDemo(screen: Screen) { isDemo = true; self.screen = screen }
     func showDemo(error: GlanceError) { translation = nil; self.error = error }
     #endif

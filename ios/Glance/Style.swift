@@ -45,13 +45,14 @@ struct TitleText: View {
 
 struct ActionButton: View {
     @Environment(GlanceModel.self) private var model
+    @Environment(\.isEnabled) private var isEnabled
     let title: String
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).glance(15, .semibold).foregroundStyle(.white)
+            Text(title).glance(15, .semibold).foregroundStyle(isEnabled ? .white : Color.muted)
                 .padding(.horizontal, 18).padding(.vertical, 12)
-                .background(model.theme.accent.color, in: .rect(cornerRadius: 10))
+                .background(model.theme.accent.color.opacity(isEnabled ? 1 : 0.14), in: .rect(cornerRadius: 10))
         }
         .buttonStyle(.plain)
     }
@@ -76,6 +77,8 @@ struct Glow: View {
             .opacity(theme.glowStrength)
         }
         .scaleEffect(y: height, anchor: .bottom)
+        // Tied to this one value: an endless animation must never reach other views.
+        .animation(height == 2 ? .easeInOut(duration: 2.4).repeatForever(autoreverses: true) : .easeOut(duration: 1.2), value: height)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear { breathe(isBreathing) }
@@ -84,11 +87,7 @@ struct Glow: View {
 
     // While Gemini works, the glow rises and sinks like slow breathing.
     private func breathe(_ breathing: Bool) {
-        if breathing, !reduceMotion {
-            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { height = 2 }
-        } else {
-            withAnimation(.easeOut(duration: 1.2)) { height = 1 }
-        }
+        height = breathing && !reduceMotion ? 2 : 1
     }
 
     private func swatch(_ color: RGB, x: ClosedRange<CGFloat>, y: ClosedRange<CGFloat>, _ s: CGFloat, _ size: CGSize) -> some View {
@@ -102,19 +101,17 @@ struct Skeleton: View {
     @Environment(GlanceModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let fraction: CGFloat
-    @State private var isLit = false
 
     var body: some View {
         GeometryReader { space in
             RoundedRectangle(cornerRadius: 6)
-                .fill(model.theme.accent.color.opacity(isLit ? 0.16 : 0.07))
+                .fill(model.theme.accent.color)
                 .frame(width: space.size.width * fraction)
+                .phaseAnimator(reduceMotion ? [0.1] : [0.07, 0.16]) { bar, opacity in
+                    bar.opacity(opacity)
+                } animation: { _ in .easeInOut(duration: 0.9) }
         }
         .frame(height: 18)
         .accessibilityHidden(true)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { isLit = true }
-        }
     }
 }
