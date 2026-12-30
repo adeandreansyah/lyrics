@@ -75,7 +75,7 @@ private struct HeaderView: View {
                         ForEach(Language.all) { Text($0.label).tag($0) }
                     }
                 }
-                chip(model.model.label, "Gemini model") {
+                chip(model.model.label.replacingOccurrences(of: "Gemini ", with: ""), "Gemini model") {
                     Picker("Gemini model", selection: $model.model) {
                         if !model.models.contains(model.model) { Text(model.model.label).tag(model.model) }
                         ForEach(model.models) { Text($0.label).tag($0) }

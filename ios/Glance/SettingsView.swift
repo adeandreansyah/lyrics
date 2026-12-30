@@ -14,14 +14,14 @@ struct SettingsView: View {
                 HStack {
                     Text("Settings").glance(22, .bold)
                     Spacer()
-                    Button("Done") { dismiss() }.glance(16, .semibold).frame(minHeight: 44)
+                    Button("Done") { dismiss() }.glance(16, .semibold).foregroundStyle(model.theme.accent.color).frame(minHeight: 44)
                 }
                 .padding(.horizontal, 8)
                 keyCard
                 box {
                     TitleText(text: "Saved songs")
                     Text(model.songCount == 1 ? "1 song saved." : "\(model.songCount) songs saved.").glance(15)
-                    Button("Clear saved songs") { model.clearSongs() }.glance(15, .medium).disabled(model.songCount == 0).frame(minHeight: 32)
+                    Button("Clear saved songs") { model.clearSongs() }.glance(15, .semibold).foregroundStyle(model.theme.accent.color).disabled(model.songCount == 0).frame(minHeight: 32)
                     small("Songs you translated open instantly, also offline, and use no Gemini quota. Clearing them does not touch My slang.")
                 }
                 small("Lyrics come from LRCLIB, a community library. Glance is an independent project. It is not affiliated with or endorsed by Apple, Google or LRCLIB.")
@@ -57,13 +57,13 @@ struct SettingsView: View {
             .background(model.theme.accent.color.opacity(0.07), in: .rect(cornerRadius: 12))
             HStack(spacing: 16) {
                 ActionButton(title: isChecking ? "Checking…" : "Save key") { save() }
-                    .disabled(!canSave).opacity(canSave ? 1 : 0.5)
+                    .disabled(!canSave).opacity(canSave ? 1 : 0.6)
                 if model.hasKey {
                     Button("Remove key") {
                         model.removeKey()
                         status = ("Key removed.", false)
                     }
-                    .glance(15, .medium).frame(minHeight: 44)
+                    .glance(15, .semibold).foregroundStyle(model.theme.accent.color).frame(minHeight: 44)
                 }
             }
             if let status { Text(status.text).glance(14).foregroundStyle(status.isError ? Color(red: 0.7, green: 0.15, blue: 0.12) : .ink) }

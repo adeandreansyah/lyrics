@@ -29,6 +29,15 @@ jobs:
           set -o pipefail
           ACTION=${{ matrix.part == 'test' && 'test' || 'build' }}
           xcodebuild $ACTION -project Glance.xcodeproj -scheme Glance -destination "id=$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning:|Test Case|Executed|\*\* " | grep -v "not stripping" | sort -u
+      - name: Check the song services
+        if: matrix.part == 'test'
+        continue-on-error: true
+        run: |
+          # Only the shape of the answers is printed, never the lyrics.
+          SHAPE='import json,sys;d=json.load(sys.stdin);d=d["results"] if "results" in d else d;d=d if isinstance(d,list) else [d];print(len(d),{k:(len(v) if isinstance(v,str) else v) for k,v in d[0].items() if k in ("duration","instrumental","plainLyrics","syncedLyrics","trackName","artistName","collectionName","trackTimeMillis","artworkUrl100")})'
+          curl -sS -A Glance-iOS/1.0 "https://lrclib.net/api/get?track_name=Yellow&artist_name=Coldplay&album_name=Parachutes&duration=267" | python3 -c "$SHAPE" | sed 's/^/SERVICE get /'
+          curl -sS -A Glance-iOS/1.0 "https://lrclib.net/api/search?track_name=Yellow&artist_name=Coldplay" | python3 -c "$SHAPE" | sed 's/^/SERVICE search /'
+          curl -sS "https://itunes.apple.com/lookup?id=1122782283&country=US" | python3 -c "$SHAPE" | sed 's/^/SERVICE apple /'
       - name: Take screenshots
         if: matrix.part == 'screenshots'
         run: bash ios/screenshots.sh "$DEVICE"

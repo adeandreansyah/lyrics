@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// A made-up song, to look at every screen in the Simulator, where Apple Music does not exist.
-/// Run with the launch argument "-demo song" (or loading, saving, explain, slang, removing, empty, access, key).
+/// Run with the launch argument "-demo song" (or loading, saving, explain, slang, settings, access, key).
 @MainActor
 enum Demo {
     static var name: String? { UserDefaults.standard.string(forKey: "demo") }
@@ -44,13 +44,24 @@ enum Demo {
             overview: "Seseorang mencuci baju tengah malam sambil mencoba melupakan mantannya. Dia berlagak sudah baik-baik saja, padahal setiap hal kecil masih mengingatkannya pada orang itu.",
             lines: lines)
         let all = answers.flatMap(\.1)
-        let saved = ["slang", "removing", "returning"].contains(name) ? all : []
+        let saved = ["slang"].contains(name) ? all : []
         model.showDemo(track: track, artwork: artwork(), song: song, translation: translation, translating: name == "loading",
                        row: name == "loading" ? nil : 1,
                        slang: saved.map { Slang(phrase: $0.phrase, meaning: $0.meaning, song: track.name, date: .now) })
         switch name {
-        case "slang", "removing": model.showsSlang = true
+        case "slang": model.showsSlang = true
         case "settings": model.showsSettings = true
+        case "saving":
+            // Saves and removes the same note again and again.
+            Task {
+                let frame = CGRect(x: 28, y: 560, width: 345, height: 80)
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    model.save(all[0], from: frame)
+                    try? await Task.sleep(for: .seconds(2))
+                    model.remove(all[0].phrase, backTo: frame)
+                }
+            }
         case "key": model.showDemo(error: .noKey)
         case "explain":
             model.explain([song.rows[1]])
